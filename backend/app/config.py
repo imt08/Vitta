@@ -24,8 +24,8 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
     openai_api_key: str | None = None
-    agent_model: str = "gpt-5.5"
-    agent_fast_model: str = "gpt-5-mini"
+    agent_model: str = "gpt-5.4"
+    agent_fast_model: str = "gpt-5.4-mini"
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
     memory_collection: str = "finance_ai_memories_v1"
