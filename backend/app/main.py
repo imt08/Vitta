@@ -32,8 +32,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.agent_model = (
             OpenAIAgentModel(
                 resolved_settings.openai_api_key,
-                resolved_settings.agent_model,
-                resolved_settings.agent_fast_model,
+                resolved_settings.heavy_model,
+                resolved_settings.fast_model,
                 resolved_settings.embedding_model,
                 resolved_settings.embedding_dimensions,
             )

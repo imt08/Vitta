@@ -1,7 +1,8 @@
 """Run the agent evals.
 
     uv run python -m evals.run                      # all scenarios, deterministic local model
-    uv run python -m evals.run --model openai -v    # real model, print every response
+    uv run python -m evals.run --model openai -v    # real model, cheap profile (default)
+    uv run python -m evals.run --model openai --profile quality -v  # evaluate the product
     uv run python -m evals.run flow2_affordability  # selected scenarios
 
 Each persona run gets a fresh in-memory SQLite database and an in-memory vector store, so the
@@ -74,19 +75,24 @@ class InMemoryVectorStore:
         return sorted(matches, key=lambda m: m.score, reverse=True)[:limit]
 
 
-def build_model(kind: str) -> AgentModel:
+def build_model(kind: str, profile: str | None) -> tuple[AgentModel, str]:
+    """The model to run, plus a label naming the exact models for the summary line."""
     if kind == "local":
-        return LocalAgentModel(256)
+        return LocalAgentModel(256), "local"
     settings = get_settings()
+    if profile is not None:
+        settings = settings.model_copy(update={"model_profile": profile})
     if not settings.openai_api_key:
         raise SystemExit("--model openai needs OPENAI_API_KEY (env var or backend/.env.local)")
-    return OpenAIAgentModel(
+    model = OpenAIAgentModel(
         settings.openai_api_key,
-        settings.agent_model,
-        settings.agent_fast_model,
+        settings.heavy_model,
+        settings.fast_model,
         settings.embedding_model,
         settings.embedding_dimensions,
     )
+    label = f"openai/{settings.model_profile} ({settings.heavy_model} + {settings.fast_model})"
+    return model, label
 
 
 @dataclass
@@ -283,6 +289,11 @@ async def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Vitta agent evals.")
     parser.add_argument("scenarios", nargs="*", help="scenario names (default: all)")
     parser.add_argument("--model", choices=["local", "openai"], default="local")
+    parser.add_argument(
+        "--profile",
+        choices=["cheap", "quality"],
+        help="OpenAI model profile (default: MODEL_PROFILE setting, which defaults to cheap)",
+    )
     parser.add_argument("--persona", help="only run this persona (A-E)")
     parser.add_argument("-v", "--verbose", action="store_true", help="print every response")
     parser.add_argument("--strict", action="store_true", help="treat XPASS as a failure")
@@ -290,7 +301,7 @@ async def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     scenarios = load_scenarios(args.scenarios or None)
-    model = build_model(args.model)
+    model, model_label = build_model(args.model, args.profile)
     outcomes: list[Outcome] = []
     try:
         for scenario in scenarios:
@@ -307,13 +318,15 @@ async def main(argv: list[str] | None = None) -> int:
     print(
         f"\n{len(outcomes)} checks · "
         + " · ".join(f"{k} {v}" for k, v in counts.items())
-        + f" · model={args.model} · tokens={tokens}"
+        + f" · model={model_label} · tokens={tokens}"
     )
 
     if not args.no_save:
         RESULTS_DIR.mkdir(exist_ok=True)
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        path = RESULTS_DIR / f"{stamp}-{args.model}.json"
+        profile = args.profile or get_settings().model_profile
+        suffix = "local" if args.model == "local" else f"openai-{profile}"
+        path = RESULTS_DIR / f"{stamp}-{suffix}.json"
         path.write_text(
             json.dumps([asdict(o) for o in outcomes], ensure_ascii=False, indent=2),
             encoding="utf-8",

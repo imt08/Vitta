@@ -4,7 +4,8 @@ Scripted conversations that run through the real agent graph, `ConversationServi
 
 ```text
 uv run python -m evals.run                        # all scenarios, deterministic local model (CI)
-uv run python -m evals.run --model openai -v      # real model, prints every reply (costs tokens)
+uv run python -m evals.run --model openai -v      # real model, cheap profile (see docs/models.md)
+uv run python -m evals.run --model openai --profile quality -v  # better models, for judging the product
 uv run python -m evals.run savings_then_purchase --persona A
 uv run python -m evals.run --strict               # also fail when a known gap starts passing
 ```

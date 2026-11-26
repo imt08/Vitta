@@ -6,6 +6,7 @@ Component-by-component design for v0. Read [00_overview.md](00_overview.md) firs
 
 For *what the product is and why*, see [../product.md](../product.md).
 For *what else exists in the market*, see [../market_research.md](../market_research.md).
+For *which LLMs we use, the free-token setup and prices*, see [../models.md](../models.md).
 For *what to build next, in order*, see [../plan.md](../plan.md).
 
 ---
