@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.db.models import AgentDecisionLog
 from app.repositories.base import UserScopedRepository
@@ -17,6 +17,13 @@ class DecisionLogRepository(UserScopedRepository):
         payload: dict[str, object],
         duration_ms: int | None = None,
     ) -> AgentDecisionLog:
+        # One turn runs at a time per conversation, so max+1 is race-free for a turn's events.
+        last = await self.session.scalar(
+            select(func.max(AgentDecisionLog.sequence)).where(
+                AgentDecisionLog.turn_id == turn_id,
+                AgentDecisionLog.user_id == self.user_id,
+            )
+        )
         event = AgentDecisionLog(
             turn_id=turn_id,
             user_id=self.user_id,
@@ -26,6 +33,7 @@ class DecisionLogRepository(UserScopedRepository):
             event_kind=event_kind,
             payload=payload,
             duration_ms=duration_ms,
+            sequence=(last or 0) + 1,
         )
         self.session.add(event)
         await self.session.flush()
@@ -38,6 +46,6 @@ class DecisionLogRepository(UserScopedRepository):
                 AgentDecisionLog.turn_id == turn_id,
                 AgentDecisionLog.user_id == self.user_id,
             )
-            .order_by(AgentDecisionLog.created_at, AgentDecisionLog.id)
+            .order_by(AgentDecisionLog.sequence)
         )
         return list((await self.session.scalars(statement)).all())

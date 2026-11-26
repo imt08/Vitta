@@ -259,7 +259,7 @@ class AgentTurn(UUIDPrimaryKeyMixin, Base):
 class AgentDecisionLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "agent_decision_logs"
     __table_args__ = (
-        Index("ix_decision_logs_turn_created", "turn_id", "created_at"),
+        UniqueConstraint("turn_id", "sequence", name="uq_decision_logs_turn_sequence"),
         Index("ix_decision_logs_user_conversation", "user_id", "conversation_id"),
     )
 
@@ -280,6 +280,8 @@ class AgentDecisionLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     event_kind: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
+    # Order of events within a turn. Timestamps alone tie on coarse clocks (e.g. Windows).
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class TransactionCategoryCache(Base):
