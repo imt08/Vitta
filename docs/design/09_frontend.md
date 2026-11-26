@@ -1,0 +1,250 @@
+# 09 — Frontend
+
+*Last updated: 2026-05-24*
+
+Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets the user (and the developer) actually experience the product.
+
+## Purpose
+
+- Provide a clean signup/login flow via Auth0.
+- Render the chat (the only user-facing surface in v0).
+- Provide the developer-facing decision-log inspector (Flow 5).
+- Deploy alongside the FastAPI backend on a real URL.
+
+**Polish is not the v0 goal.** Per [product.md](../product.md), v0 ships *"fast and unglamorous"*. The portfolio milestone is v0.5; the frontend can stay deliberately minimal until then.
+
+## Interface
+
+- Talks to FastAPI via REST (see [08_api.md](08_api.md)).
+- Authenticates via Auth0; carries the JWT in `Authorization: Bearer <token>`.
+- No direct DB / Qdrant / LLM access.
+
+---
+
+## Tech choices
+
+- **Framework:** Next.js (App Router).
+- **Language:** TypeScript.
+- **Auth:** Auth0 via `@auth0/nextjs-auth0`.
+- **Styling:** Tailwind CSS. Standard, fast, portfolio-friendly.
+- **UI primitives:** shadcn/ui (or plain Tailwind if we want to stay even simpler — decision deferred to implementation).
+- **State:** React Server Components for static parts; client state via Zustand or React Context for chat. Decision deferred — start minimal.
+- **API calls:** native `fetch` + a small typed wrapper. No SWR / React Query in v0 unless it becomes painful.
+- **Deployment:** Vercel free tier for the Next.js side (other backends — Postgres, FastAPI, Qdrant — deploy separately per [10_infra.md](10_infra.md)).
+
+**No mobile.** Desktop browser only. Responsive enough that it doesn't break on a phone, but not optimized for it.
+
+---
+
+## Pages / routes
+
+Five pages. That's it.
+
+### `/` — Landing / login redirect
+- If logged out: brief landing copy + "Sign in" button.
+- If logged in: redirect to `/chat`.
+
+The landing page is deliberately minimal in v0 — a one-liner about what the product is. A real landing page is v0.5 polish.
+
+### `/api/auth/[...auth0]` — Auth0 routes
+Provided by `@auth0/nextjs-auth0`. Handles login, callback, logout, session.
+
+### `/chat` — The product
+The main surface. Renders the user's (single, for v0) conversation:
+- Message list (scrollable, latest at bottom)
+- Input box (textarea + send button)
+- "Thinking..." indicator during a turn
+- Dev inspector toggle (only visible if user has the dev role)
+
+On first visit: shows a loading state while `/auth/sync` runs, then opens with the cold-start opener.
+
+### `/inspector` — Dev inspector
+Lists recent turns; clicking one shows the decision log timeline (see [07_observability.md](07_observability.md)).
+
+Only accessible to users with the dev role (the builder's own account by default).
+
+### `/about` or similar (optional, deferred to v0.5)
+Anything portfolio-y. Skip in v0.
+
+---
+
+## Chat UI
+
+The single most important screen. Keeping it minimal and unmistakably chat-shaped.
+
+### Layout
+
+```
++------------------------------------------+
+|  [Logo]  Finance AI         [user menu]  |
++------------------------------------------+
+|                                          |
+|   [assistant]  Hi — I've taken a quick   |
+|                look at your last few...  |
+|                                          |
+|   [user]       can i afford a 25k        |
+|                purchase this month?      |
+|                                          |
+|   [assistant]  Short answer — yes, but   |
+|                not comfortably...        |
+|                                          |
+|   ...                                    |
+|                                          |
++------------------------------------------+
+|  [textarea + send]                       |
++------------------------------------------+
+```
+
+### Message rendering
+
+- **Plain text by default.** No markdown rendering in the first cut — keeps the visual signal honest (no fake "structure" from headings/bullets if the agent slips up).
+- **Optional markdown later.** Add a small markdown renderer that supports bold + lists + code spans only. No headings, no images. Plays well with progressive disclosure (the agent's defaults won't use markdown; depth-on-pull responses might).
+- **Cold-start opener** is rendered like any other assistant message.
+- **Timestamp** on hover, not displayed by default. Avoids visual clutter.
+
+### Input
+
+- Textarea, shift+enter for newline, enter to send.
+- Disabled while a turn is in flight (`/turn` is pending).
+- Idempotency key (UUID) generated client-side per submit, sent in header.
+
+### "Thinking" indicator
+
+- A pulsing dot or "Thinking..." label appears as a pseudo-message during the turn.
+- If the turn takes >5s, the indicator gets a subtle hint ("Looking through your transactions...").
+- If >30s, a "this is taking longer than usual" message; user can wait or refresh.
+
+---
+
+## Dev inspector UI
+
+The dev-facing demo (Flow 5). Lives at `/inspector`.
+
+### Two views
+
+**1. Turn list** — chronological list of recent turns for the current user (or all users if admin):
+- Time, message preview, response preview, duration, total tokens, error flag.
+
+**2. Turn detail** — clicking a row opens the timeline:
+- Each event row (per [07_observability.md](07_observability.md))
+- Expandable to show the payload
+- Color-coded by `event_kind`
+- Highlights tool calls and memory reads/writes
+
+### Stretch (v0 if easy, otherwise v0.5)
+
+- **Inline inspector** next to the chat — split-pane view where you can see the current turn's decision log live as you chat. Powerful for demos. Implementation: a side drawer toggled from the chat page.
+
+---
+
+## Auth integration
+
+Using `@auth0/nextjs-auth0` v3+:
+
+1. **Login button** on `/` redirects to Auth0's hosted login (universal login).
+2. **Callback** handled by the Auth0 SDK; sets a session cookie.
+3. **Post-login flow:** the Next.js layout checks the session on mount; if logged in, calls `POST /auth/sync` against the FastAPI backend with the JWT to ensure the User row exists.
+4. **JWT propagation:** the Next.js app uses `getAccessToken()` to attach JWTs to backend calls.
+5. **Logout** clears session + Auth0 session.
+
+### Why universal login (Auth0 hosted) vs embedded login
+
+Universal login is the path Auth0 recommends and the path we'll use:
+- Less code to maintain.
+- Built-in password reset, MFA, social login.
+- Better security defaults.
+- Faster to ship.
+
+We can theme the universal login page lightly (logo, colors) without rebuilding it.
+
+---
+
+## Styling notes
+
+- **Tailwind config:** simple. Single primary color, single accent color, sensible spacing scale.
+- **Typography:** system font stack. No custom font loading in v0 — saves a request, ships faster.
+- **Dark mode:** not in v0. Add in v0.5 if it feels missing.
+- **Animations:** minimal. The thinking indicator and message appearance. Nothing decorative.
+
+The v0 frontend should look *competent and clean*, not *designed*. The polish budget belongs to v0.5.
+
+---
+
+## State management
+
+### Per-page state
+- Auth state from Auth0 session.
+- Current conversation ID (likely a single one in v0, stored in user record).
+- In-flight turn state (`isThinking`, `pendingMessage`).
+
+### Cross-page state
+- User profile + dev role flag.
+
+Use React Context or Zustand. **Pick whichever is shorter to set up.** Don't import Redux for this.
+
+---
+
+## Error states
+
+The four visible error states:
+
+1. **Auth failed / session expired** — redirect to login.
+2. **API unreachable** — toast: *"can't reach the server, retrying..."*; retry with backoff.
+3. **Turn failed** — assistant pseudo-message: *"I had trouble with that one. Want to try again?"* Send button re-enabled.
+4. **Seeding still in progress** — chat page shows a "setting up your data..." state until `/me` reports `seeded: true`.
+
+No fancy error boundary work in v0. Toasts + reload.
+
+---
+
+## Type sharing with backend
+
+Two options:
+
+**A. Generate TS types from the FastAPI OpenAPI spec.**
+- Use `openapi-typescript` or similar.
+- Backend is source of truth.
+- Adds a build step.
+
+**B. Hand-write TS types matching the Pydantic models.**
+- Faster to start.
+- Easy to drift.
+
+For v0: **start with B (hand-written)**, switch to A if drift becomes a problem. Probably switch in v0.5.
+
+---
+
+## Deployment
+
+- Next.js app deploys to **Vercel** free tier.
+- Configures `NEXT_PUBLIC_API_URL` env var pointing to the FastAPI deploy URL.
+- Configures Auth0 env vars (`AUTH0_SECRET`, `AUTH0_BASE_URL`, etc.) per Auth0's Next.js guide.
+- Connects to GitHub for auto-deploy on `main`.
+
+CORS on the FastAPI side allows the Vercel domain.
+
+---
+
+## Open questions
+
+- **Single conversation per user, or many?** Currently inclined toward **single**, since [06_conversation.md](06_conversation.md) defers this. Many means a sidebar with a conversation list — extra UI we don't need yet.
+
+- **Should the inspector be a separate page or a side drawer?** Separate page is simpler. Side drawer is a better demo. Lean **separate page for v0**, drawer in v0.5.
+
+- **Real-time updates (someone else viewing my chat)?** Not a concern; single-user use.
+
+- **Mobile / PWA?** Out of scope for v0. Don't fight it; some users will inevitably try on phone — make sure it doesn't crash, don't optimize.
+
+- **Accessibility.** Basic accessibility (keyboard nav, semantic HTML, ARIA where needed) baseline. No full WCAG sweep for v0; v0.5 polish.
+
+---
+
+## Non-goals
+
+- **No design system from scratch.** Tailwind + shadcn/ui or plain Tailwind is enough.
+- **No animations library** (Framer Motion etc.). CSS transitions where needed.
+- **No client-side data caching layer** (React Query / SWR) unless we hit a real reason.
+- **No state machine library** (XState etc.) for chat. Plain React state.
+- **No internationalization in v0.** English only. Indian users speak English in the product. Hindi/regional language support is a different product decision.
+- **No charts in v0** (they belong to v0.5 per [product.md](../product.md)).
+- **No themed/branded landing page.** A one-liner is enough.

@@ -1,0 +1,635 @@
+import math
+import uuid
+from collections import defaultdict
+from datetime import UTC, date, datetime, time, timedelta
+
+from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import Account, Bill, Goal, Transaction
+from app.domain.enums import AccountKind, GoalStatus
+from app.domain.money import format_inr
+from app.tools.schemas import (
+    AffordabilityCheck,
+    AnalyzeSpendingInput,
+    BalanceAccount,
+    BalanceReport,
+    BillView,
+    CategoryDifference,
+    CategoryMoMSpike,
+    CategorySpend,
+    ComparePeriodsInput,
+    DormantSubscription,
+    EmptyInput,
+    GetGoalsInput,
+    GetTransactionsInput,
+    GoalView,
+    LargeOneTimeSpend,
+    MerchantSpend,
+    NewMerchantHighSpend,
+    PeriodComparison,
+    RecurringCharge,
+    SimulatePurchaseInput,
+    SmallRecurringDrainTotal,
+    SpendingAnalysis,
+    SpendingPattern,
+    SpendingWindow,
+    TransactionOrder,
+    TransactionView,
+    UpcomingBillsInput,
+    WeekdayVsWeekendSpike,
+)
+
+
+def _start_of_month(value: date) -> date:
+    return date(value.year, value.month, 1)
+
+
+def _add_months(value: date, months: int) -> date:
+    month_index = value.year * 12 + value.month - 1 + months
+    year, zero_based_month = divmod(month_index, 12)
+    return date(year, zero_based_month + 1, 1)
+
+
+def _window_dates(window: SpendingWindow, as_of: date) -> tuple[date, date]:
+    this_month = _start_of_month(as_of)
+    if window == SpendingWindow.THIS_MONTH_SO_FAR:
+        return this_month, as_of
+    if window == SpendingWindow.LAST_MONTH:
+        previous_month = _add_months(this_month, -1)
+        return previous_month, this_month - timedelta(days=1)
+    if window == SpendingWindow.LAST_3_MONTHS:
+        return _add_months(this_month, -2), as_of
+    return _add_months(this_month, -5), as_of
+
+
+def _utc_bounds(date_from: date, date_to: date) -> tuple[datetime, datetime]:
+    start = datetime.combine(date_from, time.min, tzinfo=UTC)
+    end_exclusive = datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC)
+    return start, end_exclusive
+
+
+def _percent_change(current: int, previous: int) -> float | None:
+    if previous == 0:
+        return None
+    return round((current - previous) * 100 / previous, 1)
+
+
+def _transaction_statement(
+    user_id: uuid.UUID,
+    query: GetTransactionsInput,
+    as_of: date,
+) -> Select[tuple[Transaction]]:
+    date_from = query.date_from or as_of - timedelta(days=90)
+    date_to = query.date_to or as_of
+    start, end_exclusive = _utc_bounds(date_from, date_to)
+    statement = select(Transaction).where(
+        Transaction.user_id == user_id,
+        Transaction.occurred_at >= start,
+        Transaction.occurred_at < end_exclusive,
+    )
+    if query.category is not None:
+        statement = statement.where(Transaction.category == query.category)
+    if query.merchant is not None:
+        statement = statement.where(func.lower(Transaction.merchant) == query.merchant.lower())
+    if query.account_id is not None:
+        statement = statement.where(Transaction.account_id == query.account_id)
+    if query.min_amount_paise is not None:
+        statement = statement.where(Transaction.amount_paise >= query.min_amount_paise)
+    if query.max_amount_paise is not None:
+        statement = statement.where(Transaction.amount_paise <= query.max_amount_paise)
+    order_column = (
+        Transaction.occurred_at.asc()
+        if query.order == TransactionOrder.ASC
+        else Transaction.occurred_at.desc()
+    )
+    return statement.order_by(order_column).limit(query.limit)
+
+
+async def get_balance(
+    user_id: uuid.UUID,
+    _input: EmptyInput,
+    session: AsyncSession,
+) -> BalanceReport:
+    accounts = list(
+        (await session.scalars(select(Account).where(Account.user_id == user_id))).all()
+    )
+    savings_kinds = {AccountKind.SAVINGS, AccountKind.CURRENT, AccountKind.WALLET}
+    total_savings = sum(
+        account.current_balance_paise for account in accounts if account.kind in savings_kinds
+    )
+    total_credit = sum(
+        account.current_balance_paise
+        for account in accounts
+        if account.kind == AccountKind.CREDIT_CARD
+    )
+    return BalanceReport(
+        accounts=[
+            BalanceAccount(
+                account_id=account.id,
+                name=account.name,
+                kind=account.kind.value,
+                current_balance_paise=account.current_balance_paise,
+            )
+            for account in sorted(accounts, key=lambda item: item.name)
+        ],
+        total_savings_paise=total_savings,
+        total_credit_card_outstanding_paise=total_credit,
+        net_position_paise=total_savings - total_credit,
+    )
+
+
+async def get_transactions(
+    user_id: uuid.UUID,
+    query: GetTransactionsInput,
+    session: AsyncSession,
+    *,
+    as_of: date | None = None,
+) -> list[TransactionView]:
+    rows = list(
+        (await session.scalars(_transaction_statement(user_id, query, as_of or date.today()))).all()
+    )
+    return [
+        TransactionView(
+            transaction_id=row.id,
+            account_id=row.account_id,
+            amount_paise=row.amount_paise,
+            occurred_at=row.occurred_at,
+            description=row.description_clean or row.description_raw,
+            category=row.category,
+            merchant=row.merchant,
+            is_recurring=row.is_recurring,
+        )
+        for row in rows
+    ]
+
+
+async def get_upcoming_bills(
+    user_id: uuid.UUID,
+    query: UpcomingBillsInput,
+    session: AsyncSession,
+    *,
+    as_of: date | None = None,
+) -> list[BillView]:
+    effective_date = as_of or date.today()
+    start, end_exclusive = _utc_bounds(
+        effective_date, effective_date + timedelta(days=query.horizon_days)
+    )
+    statement = (
+        select(Bill)
+        .where(
+            Bill.user_id == user_id,
+            Bill.next_expected_at >= start,
+            Bill.next_expected_at < end_exclusive,
+        )
+        .order_by(Bill.next_expected_at)
+    )
+    rows = list((await session.scalars(statement)).all())
+    return [
+        BillView(
+            bill_id=row.id,
+            name=row.name,
+            amount_paise=row.amount_paise,
+            next_expected_at=row.next_expected_at,
+            frequency=row.frequency.value,
+        )
+        for row in rows
+    ]
+
+
+async def get_goals(
+    user_id: uuid.UUID,
+    query: GetGoalsInput,
+    session: AsyncSession,
+) -> list[GoalView]:
+    status = GoalStatus(query.status)
+    statement = (
+        select(Goal).where(Goal.user_id == user_id, Goal.status == status).order_by(Goal.created_at)
+    )
+    rows = list((await session.scalars(statement)).all())
+    return [
+        GoalView(
+            goal_id=row.id,
+            description=row.description,
+            target_amount_paise=row.target_amount_paise,
+            target_date=row.target_date,
+            progress_amount_paise=row.progress_amount_paise,
+            status=row.status.value,
+        )
+        for row in rows
+    ]
+
+
+async def _spending_rows(
+    user_id: uuid.UUID,
+    session: AsyncSession,
+    date_from: date,
+    date_to: date,
+) -> list[Transaction]:
+    start, end_exclusive = _utc_bounds(date_from, date_to)
+    statement = select(Transaction).where(
+        Transaction.user_id == user_id,
+        Transaction.amount_paise < 0,
+        Transaction.occurred_at >= start,
+        Transaction.occurred_at < end_exclusive,
+    )
+    return list((await session.scalars(statement)).all())
+
+
+def _category_totals(rows: list[Transaction]) -> dict[str, int]:
+    totals: dict[str, int] = defaultdict(int)
+    for row in rows:
+        totals[row.category or "other"] += -row.amount_paise
+    return dict(totals)
+
+
+def _merchant_totals(rows: list[Transaction]) -> tuple[dict[str, int], dict[str, int]]:
+    totals: dict[str, int] = defaultdict(int)
+    counts: dict[str, int] = defaultdict(int)
+    for row in rows:
+        merchant = row.merchant or row.description_clean or "unknown"
+        totals[merchant] += -row.amount_paise
+        counts[merchant] += 1
+    return dict(totals), dict(counts)
+
+
+def _calendar_day_counts(date_from: date, date_to: date) -> tuple[int, int]:
+    weekend = 0
+    weekday = 0
+    current = date_from
+    while current <= date_to:
+        if current.weekday() >= 5:
+            weekend += 1
+        else:
+            weekday += 1
+        current += timedelta(days=1)
+    return weekend, weekday
+
+
+async def _detect_patterns(
+    user_id: uuid.UUID,
+    rows: list[Transaction],
+    session: AsyncSession,
+    date_from: date,
+    date_to: date,
+    previous_month_rows: list[Transaction],
+    current_month_rows: list[Transaction],
+) -> list[SpendingPattern]:
+    patterns: list[SpendingPattern] = []
+    weekend_days, weekday_days = _calendar_day_counts(date_from, date_to)
+    by_category: dict[str, list[Transaction]] = defaultdict(list)
+    for row in rows:
+        if not row.is_recurring:
+            by_category[row.category or "other"].append(row)
+
+    for category, category_rows in by_category.items():
+        if len(category_rows) < 4 or not weekend_days or not weekday_days:
+            continue
+        weekend_total = sum(
+            -row.amount_paise for row in category_rows if row.occurred_at.weekday() >= 5
+        )
+        weekday_total = sum(
+            -row.amount_paise for row in category_rows if row.occurred_at.weekday() < 5
+        )
+        weekend_daily = weekend_total / weekend_days
+        weekday_daily = weekday_total / weekday_days
+        if weekend_daily > 0 and weekday_daily == 0:
+            multiplier = 10.0
+        elif weekday_daily > 0:
+            multiplier = weekend_daily / weekday_daily
+        else:
+            continue
+        if multiplier >= 1.8:
+            patterns.append(
+                WeekdayVsWeekendSpike(
+                    category=category,
+                    weekend_multiplier=round(multiplier, 1),
+                    sample_size=len(category_rows),
+                )
+            )
+
+    latest_by_merchant: dict[str, Transaction] = {}
+    for row in rows:
+        if row.is_recurring and row.merchant:
+            latest = latest_by_merchant.get(row.merchant)
+            if latest is None or row.occurred_at > latest.occurred_at:
+                latest_by_merchant[row.merchant] = row
+    for merchant, row in latest_by_merchant.items():
+        last_used = row.transaction_metadata.get("last_used_days_ago")
+        if last_used is not None and int(last_used) >= 60:
+            patterns.append(
+                DormantSubscription(
+                    merchant=merchant,
+                    amount_paise=-row.amount_paise,
+                    last_used_days_ago=int(last_used),
+                )
+            )
+
+    previous_totals = _category_totals(previous_month_rows)
+    current_totals = _category_totals(current_month_rows)
+    for category, current_amount in current_totals.items():
+        previous_amount = previous_totals.get(category, 0)
+        change = _percent_change(current_amount, previous_amount)
+        if previous_amount >= 50_000 and change is not None and change >= 50:
+            patterns.append(
+                CategoryMoMSpike(
+                    category=category,
+                    previous_amount_paise=previous_amount,
+                    current_amount_paise=current_amount,
+                    pct_change=change,
+                )
+            )
+
+    subscription_categories = {"subscription_entertainment", "subscription_productivity"}
+    subscription_rows = [
+        row for row in rows if row.is_recurring and row.category in subscription_categories
+    ]
+    subscriptions_by_merchant: dict[str, list[Transaction]] = defaultdict(list)
+    for row in subscription_rows:
+        subscriptions_by_merchant[row.merchant or "unknown"].append(row)
+    subscription_merchants = sorted(subscriptions_by_merchant)
+    if len(subscription_merchants) >= 3:
+        monthly_total = sum(
+            round(
+                sum(-row.amount_paise for row in merchant_rows)
+                / len({(row.occurred_at.year, row.occurred_at.month) for row in merchant_rows})
+            )
+            for merchant_rows in subscriptions_by_merchant.values()
+        )
+        patterns.append(
+            SmallRecurringDrainTotal(
+                count=len(subscription_merchants),
+                monthly_total_paise=monthly_total,
+                examples=subscription_merchants[:3],
+            )
+        )
+
+    total_spend = sum(-row.amount_paise for row in rows)
+    large_threshold = max(1_000_000, round(total_spend * 0.2))
+    for row in sorted(rows, key=lambda item: item.amount_paise):
+        if row.is_recurring or -row.amount_paise < large_threshold:
+            continue
+        patterns.append(
+            LargeOneTimeSpend(
+                amount_paise=-row.amount_paise,
+                occurred_at=row.occurred_at,
+                merchant=row.merchant or row.description_clean or "unknown",
+                category=row.category or "other",
+            )
+        )
+        break
+
+    window_merchants, _ = _merchant_totals(rows)
+    if window_merchants:
+        data_started_at = await session.scalar(
+            select(func.min(Transaction.occurred_at)).where(Transaction.user_id == user_id)
+        )
+        earliest_statement = (
+            select(Transaction.merchant, func.min(Transaction.occurred_at))
+            .where(Transaction.user_id == user_id, Transaction.merchant.in_(window_merchants))
+            .group_by(Transaction.merchant)
+        )
+        earliest = {
+            merchant: first_seen
+            for merchant, first_seen in await session.execute(earliest_statement)
+        }
+        for merchant, amount in sorted(
+            window_merchants.items(), key=lambda item: item[1], reverse=True
+        ):
+            first_seen = earliest.get(merchant)
+            has_prior_history = (
+                data_started_at is not None
+                and first_seen is not None
+                and first_seen.date() >= data_started_at.date() + timedelta(days=30)
+            )
+            if (
+                first_seen is not None
+                and has_prior_history
+                and first_seen.date() >= date_from
+                and amount >= 500_000
+            ):
+                patterns.append(
+                    NewMerchantHighSpend(
+                        merchant=merchant,
+                        total_paise=amount,
+                        first_seen_at=first_seen,
+                    )
+                )
+                break
+
+    return patterns[:8]
+
+
+async def analyze_spending(
+    user_id: uuid.UUID,
+    query: AnalyzeSpendingInput,
+    session: AsyncSession,
+    *,
+    as_of: date | None = None,
+) -> SpendingAnalysis:
+    effective_date = as_of or date.today()
+    date_from, date_to = _window_dates(query.window, effective_date)
+    rows = await _spending_rows(user_id, session, date_from, date_to)
+
+    this_month = _start_of_month(effective_date)
+    previous_month_start = _add_months(this_month, -2)
+    previous_month_end = _add_months(this_month, -1) - timedelta(days=1)
+    current_month_start = _add_months(this_month, -1)
+    current_month_end = this_month - timedelta(days=1)
+    previous_month_rows = await _spending_rows(
+        user_id, session, previous_month_start, previous_month_end
+    )
+    current_month_rows = await _spending_rows(
+        user_id, session, current_month_start, current_month_end
+    )
+    previous_categories = _category_totals(previous_month_rows)
+    current_categories = _category_totals(current_month_rows)
+    previous_merchants, _ = _merchant_totals(previous_month_rows)
+    current_merchants, _ = _merchant_totals(current_month_rows)
+
+    total_spend = sum(-row.amount_paise for row in rows)
+    categories = _category_totals(rows)
+    by_category = [
+        CategorySpend(
+            category=category,
+            amount_paise=amount,
+            share_pct=round(amount * 100 / total_spend, 1) if total_spend else 0.0,
+            mom_change_pct=_percent_change(
+                current_categories.get(category, 0), previous_categories.get(category, 0)
+            ),
+        )
+        for category, amount in sorted(categories.items(), key=lambda item: item[1], reverse=True)
+    ]
+
+    merchant_totals, merchant_counts = _merchant_totals(rows)
+    by_merchant = [
+        MerchantSpend(
+            merchant=merchant,
+            count=merchant_counts[merchant],
+            amount_paise=amount,
+            mom_change_pct=_percent_change(
+                current_merchants.get(merchant, 0), previous_merchants.get(merchant, 0)
+            ),
+        )
+        for merchant, amount in sorted(
+            merchant_totals.items(), key=lambda item: item[1], reverse=True
+        )[:10]
+    ]
+
+    recurring_groups: dict[str, list[Transaction]] = defaultdict(list)
+    for row in rows:
+        if row.is_recurring:
+            recurring_groups[row.merchant or row.description_clean or "unknown"].append(row)
+    recurring = [
+        RecurringCharge(
+            merchant=merchant,
+            monthly_amount_paise=round(
+                sum(-row.amount_paise for row in merchant_rows)
+                / max(
+                    1, len({(row.occurred_at.year, row.occurred_at.month) for row in merchant_rows})
+                )
+            ),
+            last_charged_at=max(row.occurred_at for row in merchant_rows),
+            dormant_days=(
+                effective_date - max(row.occurred_at.date() for row in merchant_rows)
+            ).days,
+        )
+        for merchant, merchant_rows in recurring_groups.items()
+    ]
+    recurring.sort(key=lambda charge: charge.monthly_amount_paise, reverse=True)
+
+    patterns = await _detect_patterns(
+        user_id,
+        rows,
+        session,
+        date_from,
+        date_to,
+        previous_month_rows,
+        current_month_rows,
+    )
+    return SpendingAnalysis(
+        window=query.window,
+        date_from=date_from,
+        date_to=date_to,
+        total_spend_paise=total_spend,
+        by_category=by_category,
+        by_merchant_top_10=by_merchant,
+        recurring_charges=recurring,
+        patterns_detected=patterns,
+    )
+
+
+async def compare_periods(
+    user_id: uuid.UUID,
+    query: ComparePeriodsInput,
+    session: AsyncSession,
+    *,
+    as_of: date | None = None,
+) -> PeriodComparison:
+    first = await analyze_spending(
+        user_id, AnalyzeSpendingInput(window=query.period_a), session, as_of=as_of
+    )
+    second = await analyze_spending(
+        user_id, AnalyzeSpendingInput(window=query.period_b), session, as_of=as_of
+    )
+    first_totals = {row.category: row.amount_paise for row in first.by_category}
+    second_totals = {row.category: row.amount_paise for row in second.by_category}
+    differences = [
+        CategoryDifference(
+            category=category,
+            amount_diff_paise=first_totals.get(category, 0) - second_totals.get(category, 0),
+            pct_change=_percent_change(
+                first_totals.get(category, 0), second_totals.get(category, 0)
+            ),
+        )
+        for category in first_totals.keys() | second_totals.keys()
+    ]
+    differences.sort(key=lambda item: abs(item.amount_diff_paise), reverse=True)
+    notable = [
+        f"{item.category}: {format_inr(abs(item.amount_diff_paise))} "
+        f"{'more' if item.amount_diff_paise > 0 else 'less'} in period A"
+        for item in differences[:3]
+        if item.amount_diff_paise != 0
+    ]
+    return PeriodComparison(
+        period_a=first,
+        period_b=second,
+        diff_by_category=differences,
+        notable_changes=notable,
+    )
+
+
+async def _goal_buffer(
+    user_id: uuid.UUID,
+    session: AsyncSession,
+    as_of: date,
+) -> int:
+    goals = list(
+        (
+            await session.scalars(
+                select(Goal).where(Goal.user_id == user_id, Goal.status == GoalStatus.ACTIVE)
+            )
+        ).all()
+    )
+    total = 0
+    for goal in goals:
+        if goal.target_amount_paise is None or goal.target_date is None:
+            continue
+        remaining = max(0, goal.target_amount_paise - (goal.progress_amount_paise or 0))
+        months_remaining = max(1, math.ceil((goal.target_date - as_of).days / 30))
+        total += math.ceil(remaining / months_remaining)
+    return total
+
+
+async def simulate_purchase(
+    user_id: uuid.UUID,
+    query: SimulatePurchaseInput,
+    session: AsyncSession,
+    *,
+    as_of: date | None = None,
+) -> AffordabilityCheck:
+    effective_date = query.purchase_date or as_of or date.today()
+    balance = await get_balance(user_id, EmptyInput(), session)
+    bills = await get_upcoming_bills(
+        user_id, UpcomingBillsInput(horizon_days=30), session, as_of=effective_date
+    )
+    committed = sum(bill.amount_paise for bill in bills)
+    goal_buffer = await _goal_buffer(user_id, session, effective_date)
+    available_after_debt = balance.total_savings_paise - balance.total_credit_card_outstanding_paise
+    headroom = available_after_debt - committed - goal_buffer - query.amount_paise
+
+    trailing = await analyze_spending(
+        user_id,
+        AnalyzeSpendingInput(window=SpendingWindow.LAST_3_MONTHS),
+        session,
+        as_of=effective_date,
+    )
+    average_monthly_spend = round(trailing.total_spend_paise / 3)
+    comfortable_buffer = round(average_monthly_spend * 0.3)
+    small_shortfall = round(committed * 0.2)
+
+    if query.amount_paise > available_after_debt or headroom < -small_shortfall:
+        verdict = "blocked"
+    elif headroom < 0:
+        verdict = "risky"
+    elif headroom < comfortable_buffer:
+        verdict = "tight"
+    else:
+        verdict = "comfortable"
+
+    reasoning = [
+        f"Liquid savings after card balances: {format_inr(available_after_debt)}",
+        f"Bills due in the next 30 days: {format_inr(committed)}",
+    ]
+    if goal_buffer:
+        reasoning.append(f"Near-term goal contribution: {format_inr(goal_buffer)}")
+    reasoning.append(f"Headroom after this purchase: {format_inr(headroom)}")
+
+    return AffordabilityCheck(
+        current_balance_paise=balance.total_savings_paise,
+        committed_outflows_paise=committed,
+        goal_buffer_needed_paise=goal_buffer,
+        headroom_after_purchase_paise=headroom,
+        verdict=verdict,
+        reasoning_blocks=reasoning,
+    )

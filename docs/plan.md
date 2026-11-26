@@ -1,0 +1,245 @@
+# Implementation Plan
+
+*Last updated: 2026-11-26*
+
+This is the working plan for building the product. Use it every day while developing. [product.md](product.md) covers *what and why*, the [design docs](design/README.md) cover *how each component works*, and this doc covers *what to build next, in what order, and when it counts as done*.
+
+There are no dates or time estimates. Work through the steps in order, finish one before starting the next, and tick it off.
+
+---
+
+## 1. How to use this doc
+
+- **Work in step order.** Each step builds on the ones before it. Don't start a step until the previous one passes its exit check.
+- **Tick tasks as they finish** (`- [x]`). Update the status snapshot (§3) when a gap closes.
+- **Every step links to its design doc.** Read that doc's section before you start.
+- **If you depart from a design doc, record it in the decisions log (§7)** and update the design doc. Design docs describe what is built, not what was once intended.
+- **After each step, add one line to the progress log (§10)** saying what was done and what's open.
+
+---
+
+## 2. Goal for v0
+
+> A **deployed v0** at a live URL, behind **Auth0**, used by **5 friendly users**, where all six v0 flows ([product.md § V0 demo-able flows](product.md#v0-demo-able-flows)) work against the **real OpenAI model** and pass the eval suite.
+
+The bar for "done": a stranger signs up and gets seeded data, then sees a specific opener (Flow 0). They ask "can I afford X?" and get an answer grounded in their goals (Flow 2) and ask where their money went (Flow 3). They come back in a new conversation and the agent remembers their commitment (Flow 4). You can open any of those turns in the inspector (Flow 5).
+
+**Order:** agent quality first (Phase A), then real infrastructure and users (Phase B). The core demo has to be good before anyone else sees it.
+
+Not part of v0: statement upload, charts, streaming, proactive notifications. Those come in v0.5 (§8).
+
+---
+
+## 3. Status snapshot (as of 2026-11-26)
+
+### Built
+
+| Area | What exists | Design doc |
+|---|---|---|
+| Data model | 9 tables, Alembic initial migration, paise everywhere, `user_id` on every row | [01](design/01_data_model.md) |
+| Mock data | 5 personas A–E, merchant catalogue, deterministic generator, idempotent seeding ([seed/service.py](../backend/app/seed/service.py)) | [02](design/02_mock_data.md) |
+| Agent | LangGraph runner with all 7 nodes, two model tiers, `LocalAgentModel` for running without a key ([graph.py](../backend/app/agent/graph.py), [model.py](../backend/app/agent/model.py)) | [03](design/03_agent.md) |
+| Memory | Postgres as source of truth, Qdrant per-user vector search, word-overlap fallback, exact-match dedupe ([memory/service.py](../backend/app/memory/service.py)) | [04](design/04_memory.md) |
+| Tools | 7 deterministic tools, including pattern detection and the `simulate_purchase` verdict ([tools/finance.py](../backend/app/tools/finance.py)) | [05](design/05_tools.md) |
+| Conversation | Staged commits, idempotency keys, 409 on concurrent turns, cold-start opener ([services/conversations.py](../backend/app/services/conversations.py)) | [06](design/06_conversation.md) |
+| Observability | Decision log row per event, `GET /v1/decision-logs/{turn_id}` | [07](design/07_observability.md) |
+| API | `/v1` conversations, turn, decision logs, `/healthz`, `/version`, error envelope | [08](design/08_api.md) |
+| Frontend | Next.js chat page, resumes last conversation, inspector drawer ([chat-shell.tsx](../frontend/components/chat-shell.tsx)) | [09](design/09_frontend.md) |
+| Infra | Backend CI (ruff, format, mypy strict, pytest, alembic), Dockerfile, compose | [10](design/10_infra.md) |
+
+### Gaps
+
+| # | Gap | Where | Fixed in |
+|---|---|---|---|
+| G1 | **Goals are never created from chat.** The extraction prompt excludes them and nothing else writes Goal rows, so `_goal_buffer` in `simulate_purchase` always returns 0. This breaks goal-grounded answers and Flow 4. | [model.py](../backend/app/agent/model.py), [finance.py](../backend/app/tools/finance.py) | Step 2 |
+| G2 | Memory extraction only sees the user's message. Dedupe is exact-match only. Memories can't be superseded or archived. | [memory/service.py](../backend/app/memory/service.py), [repositories/memories.py](../backend/app/repositories/memories.py) | Step 3 |
+| G3 | The graph is linear: it never loops from execute_tools back to plan_tools, and the planner never sees tool results. | [graph.py](../backend/app/agent/graph.py) | Step 4 |
+| G4 | The `search_memories` tool is missing. | [tools/registry.py](../backend/app/tools/registry.py) | Step 4 |
+| G5 | No LLM retry or honest error message. No 60s turn cap. | [model.py](../backend/app/agent/model.py), [services/conversations.py](../backend/app/services/conversations.py) | Step 5 |
+| G6 | Tools use `date.today()` (the server's timezone), not Asia/Kolkata. | [finance.py](../backend/app/tools/finance.py) | Step 5 |
+| G7 | No Auth0. `get_current_user` only works in development. No `/auth/sync` or `/me`. | [api/dependencies.py](../backend/app/api/dependencies.py) | Steps 8–9 |
+| G8 | No rate limiting, no structured JSON request logs, no list endpoint for decision logs. | [main.py](../backend/app/main.py), [api/conversations.py](../backend/app/api/conversations.py) | Steps 7, 10 |
+| G9 | Not deployed. Not a git repo. No frontend CI. `qdrant:latest` unpinned. | [compose.yaml](../compose.yaml), [ci.yml](../.github/workflows/ci.yml) | Steps 1, 11 |
+| G10 | `TransactionCategoryCache` is defined but unused. The catalogue sets categories, which is fine for v0. | [db/models.py](../backend/app/db/models.py) | v0.5 |
+
+---
+
+## 4. Definition of done (every step)
+
+A step is done only when all of these hold:
+
+- [ ] Code has tests (unit tests for tools and repositories, a graph-level test for agent behaviour).
+- [ ] `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy app` and `uv run pytest` all pass. The frontend also passes `npm run lint`, `npm run typecheck` and `npm run build`.
+- [ ] Every new decision path writes a decision-log event using the event names in [07](design/07_observability.md#what-gets-logged).
+- [ ] Schema changes go in a new Alembic migration with a working `downgrade()`.
+- [ ] The affected design doc is updated if behaviour changed, and departures are recorded in §7.
+- [ ] The exit check for the step passes.
+- [ ] Changes are committed with a descriptive message.
+
+---
+
+## 5. Steps
+
+### Phase A — Agent quality
+
+The goal of this phase is to make the core demo genuinely good while it's still local and fast to iterate on.
+
+#### Step 1 — Repo and eval harness
+- [ ] `git init`, first commit, push to a GitHub repo. CI goes green on the first push.
+- [ ] Pin the Qdrant image in [compose.yaml](../compose.yaml) to a specific version.
+- [ ] Add a `frontend` job to [ci.yml](../.github/workflows/ci.yml): `npm ci`, lint, typecheck, build.
+- [ ] Create `backend/evals/`:
+  - `scenarios/*.yaml`: a persona, a list of sessions, each a list of user turns, plus checks per turn.
+  - Scenarios to write: **Priya S1+S2** (a savings plan, then a purchase three days later), **Flow 0 opener** for each persona, **Flow 2 affordability**, **Flow 3 spending review**, **Flow 4 cross-session memory** (goal stated in conversation A, recalled in conversation B), **change of mind** (for Step 3).
+  - `run.py`: seeds a user, drives `ConversationService.run_turn`, then checks the decision logs. Checks cover tools called (by name and order), `memory_read` and `memory_write` counts and kinds, `goal_extracted`, and response length. Results are printed as a table.
+  - Runs in CI with `LocalAgentModel` on the structural checks. Runs by hand with `OPENAI_API_KEY` for quality.
+- **Exit check:** the evals run and fail exactly where G1–G4 predict.
+
+#### Step 2 — Goals from conversation (G1)
+- [ ] [schemas.py](../backend/app/agent/schemas.py): add `GoalCandidate` (`description`, `target_amount_paise | None`, `target_date | None`, `action: create | update`, `matches_goal_id | None`) and add `goals: list[GoalCandidate]` (max 2) to `MemoryExtraction`.
+- [ ] [model.py](../backend/app/agent/model.py): update the `OpenAIAgentModel.extract_memories` prompt so goals are allowed. Pass the active goals so the model can choose update instead of create. Update the rules in `LocalAgentModel` to match ("save ₹X for/by…").
+- [ ] New `backend/app/repositories/goals.py` (user-scoped, same pattern as [repositories/memories.py](../backend/app/repositories/memories.py)): `list_active`, `create`, `update`.
+- [ ] `maybe_extract_memory` in [graph.py](../backend/app/agent/graph.py) writes or updates Goal rows and logs `goal_extracted` with `{goal_id, description_preview, action}`.
+- [ ] The rupee-to-paise conversion is done in code, not by the LLM. Reuse [domain/money.py](../backend/app/domain/money.py).
+- **Exit check:** in Priya S1, "put aside ₹30,000 for my house fund" creates or updates a goal. In S2, `simulate_purchase` reports a non-zero `goal_buffer_needed_paise`.
+
+#### Step 3 — Memory lifecycle (G2, [04 phase 3](design/04_memory.md#implementation-phases-inside-v0))
+- [ ] Extraction input = the user message + the previous assistant message + a short summary of this turn's tool results. "I'll do that" only makes sense in context.
+- [ ] Meaning-based dedupe in `MemoryService.write`: embed the candidate and `vector_store.search` the top 3. A match with cosine ≥ **0.85** of the same kind counts as a duplicate, so touch it instead of writing a new one. Make the threshold a setting in [config.py](../backend/app/config.py).
+- [ ] Conflicts: the extractor marks a candidate `supersedes_memory_id` (it gets the retrieved memories as input). `MemoryRepository.supersede(old_id, new_id)` and `.archive(id)` set the status and `superseded_by`.
+- [ ] The `memory_write` log uses `relation_to_existing ∈ {new, duplicate, supersede}`.
+- **Exit check:** the change-of-mind eval passes. The old memory is `superseded`, and only the new one is retrieved.
+
+#### Step 4 — Tool loop and `search_memories` (G3, G4)
+- [ ] [graph.py](../backend/app/agent/graph.py): add a conditional edge `execute_tools → plan_tools` while `cycles < 2` and the planner asked for more. Cap the total at 8 tool calls per turn. Add a `planning_cycles` field to `AgentState`.
+- [ ] `plan_tools` gets the previous tool results, including errors, so it can choose a different approach ([03 error handling](design/03_agent.md#error-handling)).
+- [ ] When a cap is hit, log it loudly and synthesize the honest "got tangled up" reply.
+- [ ] Add a `search_memories` tool to [registry.py](../backend/app/tools/registry.py) that wraps `MemoryService.search` and returns `MemoryView` ([05](design/05_tools.md#search_memoriesuser_id-query-k5--listmemoryview)).
+- **Exit check:** the Priya S2 eval ("Should I buy the ₹80K MacBook?") calls `simulate_purchase` (balance, bills, goal) and reads the S1 commitment memory. The reply links the purchase to the house-fund plan.
+
+#### Step 5 — Reliability (G5, G6) and commitment due dates
+- [ ] LLM calls: retry once with backoff on timeouts, rate limits and 5xx. On a second failure, return the honest message "I'm having trouble thinking right now — give me a moment and try again" and mark the turn failed.
+- [ ] Wrap `runner.run` in `asyncio.wait_for(…, 60)` and return **504** with the error envelope.
+- [ ] Add a `today_ist()` helper in [domain/](../backend/app/domain/) and use it instead of `date.today()` in the tools.
+- [ ] Commitment due dates: a migration adds a nullable `due_on: date` to `memories`. The extractor fills it in code (parse "on the 25th" deterministically, not with the LLM). `retrieve_context` always includes active commitments due in the next 7 days, alongside the semantic results.
+- **Exit check:** tests cover retry success, retry failure, timeout and due-date parsing.
+
+#### Step 6 — Prompt v0.2
+- [ ] Run the full eval suite against OpenAI and read every response.
+- [ ] Write `prompts/system_v0.2.md` against [product.md § Tonal stance](product.md#tonal-stance):
+  - Reassure, be honest, ground the answer in goals.
+  - One paragraph and one offered next step; no bullets in default replies.
+  - Briefly acknowledge newly saved commitments.
+  - Name the goal when an affordability verdict touches it.
+  - Never quote a balance from memory; balances come from tools only.
+- [ ] Pass the system prompt as `instructions` on the Responses API rather than prepending it to the input. Bump `prompt_version` to `v0.2` and add it to the `turn_start` payload.
+- **Exit check:** all 5 personas give a specific, non-obvious opener. Every eval passes against OpenAI. Record token costs per turn.
+
+#### Step 7 — Inspector list view
+- [ ] `GET /v1/decision-logs?conversation_id=&limit=` returns `{groups: [{turn_id, message_preview, response_preview, duration_ms, total_tokens, has_errors}]}` ([08](design/08_api.md#decision-logs-dev-inspector)).
+- [ ] Add a turn list to the frontend inspector drawer. Clicking a turn shows its timeline.
+- **Exit check (end of Phase A):** every eval is green locally against OpenAI, and the Priya S1→S2 demo works without a script.
+
+### Phase B — Real infrastructure and users
+
+#### Step 8 — Auth0 on the backend (G7)
+- [ ] Create an Auth0 tenant with an API (audience) and a regular web app.
+- [ ] `get_current_user`: verify the Bearer JWT against JWKS (cached, refreshed hourly), check issuer, audience and expiry, then resolve by `auth0_id`. Add a dependency (e.g. `pyjwt[crypto]`). Keep the development path as is behind `ENV=development`.
+- [ ] `POST /v1/auth/sync`: create the user if new. If `seeded_at` is null, seed a random persona with `seed_user` from [seed/service.py](../backend/app/seed/service.py). Returns `{user_id, email, name, seeded, seeded_at}`.
+- [ ] `GET /v1/me`.
+- [ ] Add `is_dev` to the user (migration) so the inspector can be hidden from everyone else.
+- **Exit check:** tests with locally signed RS256 tokens cover valid, expired, wrong audience and unknown-user cases.
+
+#### Step 9 — Auth0 on the frontend
+- [ ] Add the Auth0 SDK for Next.js, using the version that supports Next 16 and the App Router. Add login, callback and logout.
+- [ ] [lib/api.ts](../frontend/lib/api.ts) attaches the access token. First load calls `/auth/sync` and shows "setting up your data…" until `seeded` is true.
+- [ ] Show the inspector only when `/me` reports `is_dev`.
+- [ ] Error states from [09](design/09_frontend.md#error-states): expired session goes to login, failed turns are retryable.
+- **Exit check:** locally, a new Auth0 user signs up, gets seeded and sees the opener.
+
+#### Step 10 — Production hardening (G8)
+- [ ] Rate limiting in memory, per user: **30/min** on `/turn`, **120/min** elsewhere, returning 429 with the error envelope. One process is fine for v0.
+- [ ] Structured JSON logs on stdout with a `request_id` middleware, plus `user_id` and `duration_ms` per request.
+- [ ] CORS origins from environment variables, with no wildcards.
+- [ ] Add `.env.example` to `backend/` and `frontend/` with placeholder values only.
+- **Exit check:** a test confirms the 429. Logs parse as JSON.
+
+#### Step 11 — Deploy (G9)
+- [ ] **Railway:** backend service from the Dockerfile plus managed Postgres. Migrations run at start via [docker-entrypoint.sh](../backend/docker-entrypoint.sh). Pick a region close to India if one is offered.
+- [ ] **Qdrant Cloud** free cluster, with `QDRANT_URL` and `QDRANT_API_KEY` set in Railway.
+- [ ] **Vercel:** frontend from `frontend/`, with `NEXT_PUBLIC_API_URL` and the Auth0 variables set.
+- [ ] `.github/workflows/deploy-backend.yml`: on push to `main` after CI passes, deploy, then smoke-test `GET /v1/healthz`.
+- [ ] Set up an UptimeRobot check on `/v1/healthz`.
+- **Exit check:** sign up on the live URL, see the opener, and complete an affordability turn. The inspector shows the turn.
+
+#### Step 12 — Friendly users
+- [ ] Onboard 5 users. Watch at least 2 sessions live and take notes using the [user_research_v0.md](user_research_v0.md) guide.
+- [ ] Look through the inspector for failed turns, empty memory reads and wrong tool choices. Log each as a short issue.
+
+#### Step 13 — Fixes and demo
+- [ ] Fix the issues from Step 12, highest severity first. Wrong numbers come before tone problems.
+- [ ] Update the root README with what the product is, the live URL, the architecture diagram and how to run it locally.
+- [ ] Write a demo script covering Flow 0 → 2 → 3 → 4 (new conversation) → 5 (inspector), under 90 seconds each.
+
+#### Step 14 — Release v0
+- [ ] Run the full evals against production and post the results to the README or release notes.
+- [ ] Tag `v0.1.0` and write release notes.
+
+---
+
+## 6. Optional for v0
+
+These are in the steps above but aren't essential to the v0 goal. If one turns into a long detour, move it to v0.5 and record that in §7. **Always essential:** evals (Step 1), goal creation (Step 2), the tool loop (Step 4), Auth0 and deployment (Steps 8–11).
+
+1. The inspector turn list (Step 7). The per-turn drawer is enough.
+2. Commitment due dates (Step 5). Semantic retrieval of commitments still works.
+3. The `search_memories` tool (Step 4). `retrieve_context` already runs a memory search.
+4. Fancy frontend states: the "taking longer" hint and toast retries.
+5. Structured JSON logs (Step 10). Railway's plain stdout is acceptable for 5 users.
+
+---
+
+## 7. Decisions and deviations log
+
+Append new entries at the top. Format: date, decision, why, and which design doc was affected.
+
+- **2026-11-26** — No time-boxing: the plan is an ordered list of steps with no dates or estimates. Agent quality (Phase A) comes before infrastructure (Phase B). *Why:* the core demo (Flows 2 and 4) has to be good before friends see it. *Docs:* [product.md](product.md).
+- **2026-11-26** — Single conversation per user; the inspector is a drawer, not a separate page. *Why:* simpler, and better for a demo. *Docs:* [06](design/06_conversation.md), [09](design/09_frontend.md).
+- **2026-11-26** — Goals are extracted inside `maybe_extract_memory`, per [05](design/05_tools.md#what-the-agent-does-not-get-as-tools). The original extraction prompt excluded goals, which was a bug, fixed in Step 2.
+- **2026-11-26** — `LocalAgentModel` is kept as a deterministic stand-in for the model in development and CI. *Why:* evals and tests run without a key or any cost. Not in the design docs; add a note to [03](design/03_agent.md).
+
+---
+
+## 8. After v0 — v0.5
+
+The real-data milestone, in order ([product.md § What v0.5 ships](product.md#what-v05-ships)).
+
+1. **HDFC Excel spike → Phase A.** Parse one real statement locally, then map it to the canonical `Transaction` schema, add an upload endpoint, store it, and have the agent query it. The hard rule: never show a confidently wrong number.
+2. **Categorization pipeline.** Turn on `TransactionCategoryCache`: normalize the description, look it up in the cache, fall back to the LLM, then write the result to the cache ([05](design/05_tools.md#transaction-categorization)). Normalize cache keys so personal UPI descriptions are never shared globally.
+3. **Phase B.** Parsers for ICICI, SBI, Axis and Kotak, all mapping to the same schema. Agent code stays unchanged.
+4. **Phase C.** PDF fallback for banks and cards that don't export Excel.
+5. **Inline charts**, chosen by the agent rather than requested, plus **streaming** responses.
+6. **Memory management for users.** "What do you remember about me?", plus deleting memories; consider right-to-be-forgotten.
+7. **Conversation summaries** for long threads.
+8. **A real eval suite.** Grow the Step 1 harness into a regression gate on every prompt change, and decide whether to move to Langfuse.
+
+---
+
+## 9. Open decisions (settle while building)
+
+| Decision | Default | Decide at |
+|---|---|---|
+| Duplicate-similarity threshold | 0.85 cosine, configurable | Step 3, tune with evals |
+| JWT library | `pyjwt[crypto]` | Step 8 |
+| Auth0 Next.js SDK version | Whichever supports Next 16 and the App Router | Step 9 |
+| Qdrant hosting | Qdrant Cloud free tier | Step 11 (self-host on Railway if Cloud is a problem) |
+| Railway region | Closest to India that's available | Step 11 |
+| How a persona is picked for new users | Random; the builder's account can be overridden | Step 8 |
+
+---
+
+## 10. Progress log
+
+One line per finished step: what was done, and what's open.
+
+- **2026-11-26** — Wrote the plan. Status snapshot taken. Next: Step 1.

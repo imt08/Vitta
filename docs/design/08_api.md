@@ -1,0 +1,227 @@
+# 08 — API
+
+*Last updated: 2026-05-24*
+
+The FastAPI backend that the Next.js frontend talks to. Encapsulates auth verification, conversation orchestration, and agent invocation.
+
+## Purpose
+
+- Expose a small, stable HTTP API the frontend can call.
+- Verify Auth0 JWTs and resolve them to internal `User` rows.
+- Orchestrate per-turn agent runs (call into LangGraph, persist results).
+- Expose decision logs and seeded data for the dev inspector.
+
+## Interface (high level)
+
+The frontend never touches Postgres / Qdrant / the LLM directly — everything goes through the API. The API never authenticates with anything but Auth0 (no API keys, no service accounts in v0).
+
+---
+
+## Endpoints
+
+### Auth & user
+
+#### `POST /auth/sync`
+Idempotent. Called by the frontend right after Auth0 login. Resolves the JWT, ensures a `User` row exists, optionally triggers initial seeding.
+
+- **Auth:** Auth0 JWT (verified)
+- **Body:** none (info comes from JWT)
+- **Response:** `{ user_id, email, name, seeded: bool, seeded_at: datetime? }`
+- **Side effects:**
+  - Creates `User` row if `auth0_id` not seen before.
+  - If `seeded_at` is null, triggers seeding job (see [02_mock_data.md](02_mock_data.md)).
+
+#### `GET /me`
+Returns the current user's profile + seeding status.
+
+- **Response:** `{ user_id, email, name, seeded: bool }`
+
+---
+
+### Conversations
+
+#### `POST /conversations`
+Start a new conversation. Returns the conversation; in most cases the cold-start opener is generated synchronously and returned in the same response.
+
+- **Auth:** Auth0 JWT
+- **Body:** `{}` (no fields for v0)
+- **Response:** `{ conversation_id, opener_message: Message | null }`
+- **Side effects:**
+  - `Conversation` row created.
+  - Agent invoked with `cold_start: true`; resulting assistant `Message` persisted; decision logs written.
+
+If the opener generation fails, the response returns `opener_message: null` and a status field. Frontend handles gracefully (shows a "give me a moment" state and retries on next page interaction).
+
+#### `GET /conversations`
+List the current user's conversations. Likely a single one for most v0 users.
+
+- **Response:** `{ conversations: [{conversation_id, title, last_message_at, message_count}] }`
+
+#### `GET /conversations/{id}`
+Get conversation details + recent messages.
+
+- **Auth:** JWT + the conversation must belong to the user (404 otherwise — not 403, so as not to leak existence)
+- **Query:** `limit` (default 50), `before` (cursor for older messages)
+- **Response:** `{ conversation_id, messages: [Message], has_more: bool }`
+
+#### `POST /conversations/{id}/turn`
+The big one. Sends a user message, waits for agent, returns the assistant response.
+
+- **Auth:** JWT + conversation belongs to user
+- **Headers:** `Idempotency-Key: <UUID>` (required) — see [06_conversation.md](06_conversation.md)
+- **Body:** `{ content: string }`
+- **Response:**
+  ```
+  {
+    user_message: Message,
+    assistant_message: Message,
+    turn_id: UUID  // AgentTurn.id; decision-log group for the inspector
+  }
+  ```
+- **Status codes:**
+  - `200` on success
+  - `409` if a turn is already in flight for this conversation, or the idempotency key matches an in-flight request
+  - `408` / `504` if the agent times out (60s wall-clock cap in v0)
+  - `500` if the agent fails in an unrecoverable way (rare)
+
+The frontend disables the input box during the request; backend rejects double-submits via the idempotency key + conversation lock.
+
+---
+
+### Decision logs (dev inspector)
+
+#### `GET /decision-logs/{turn_id}`
+Returns all decision-log rows for a single turn.
+
+- **Auth:** JWT + the log belongs to a conversation belonging to the user (or the user has admin role)
+- **Response:** `{ events: [DecisionLogEvent] }`
+- **Each event:** see [07_observability.md](07_observability.md) for shape
+
+#### `GET /decision-logs?conversation_id=...&limit=...`
+Returns log group summaries for a conversation (turn-by-turn).
+
+- **Response:** `{ groups: [{turn_id, message_preview, response_preview, duration_ms, total_tokens, has_errors}] }`
+
+---
+
+### Health / meta
+
+#### `GET /healthz`
+Standard health check. Returns 200 if the API is up and Postgres is reachable.
+
+- **No auth required**
+- **Response:** `{ status: "ok", db: "ok", qdrant: "ok" }`
+
+#### `GET /version`
+Returns build SHA + deploy timestamp. Useful for debugging which version of the agent / prompts is live.
+
+- **Response:** `{ sha, deployed_at, prompt_version }`
+
+---
+
+## Auth verification
+
+Auth0 issues a JWT after login on the frontend; frontend attaches it as `Authorization: Bearer <token>` on every request.
+
+### Verification flow per request
+
+1. **Extract** the Bearer token.
+2. **Verify signature** against Auth0's JWKS (cached locally, refreshed every hour).
+3. **Verify claims:** issuer, audience, expiry.
+4. **Extract** `sub` (the Auth0 user identifier), `email`, `name`.
+5. **Resolve** to `User` row by `auth0_id` lookup. If absent and request is anything other than `POST /auth/sync`, return 401.
+6. **Inject** `current_user: User` into the FastAPI dependency tree.
+
+This whole flow is a single FastAPI dependency. Endpoints declare `current_user: User = Depends(get_current_user)` and get a verified user automatically.
+
+### Multi-tenancy enforcement
+
+After auth resolution, **every DB query is scoped by `current_user.id`** via repository functions. Endpoints never write raw SQL or compose queries that take a `user_id` from the request body. The user_id is always the authenticated user.
+
+If an endpoint receives a path parameter like `conversation_id`, the repository function checks that the conversation belongs to `current_user.id`. Mismatch → 404 (not 403, to avoid leaking existence).
+
+---
+
+## Request/response shape conventions
+
+Pydantic models everywhere. Auto-generated OpenAPI spec at `/docs` and `/openapi.json`.
+
+- **All request bodies are Pydantic models.** No raw dicts.
+- **All response bodies are Pydantic models.** Including error responses.
+- **Standard error envelope:**
+  ```
+  {
+    "error": {
+      "code": "string",       // stable enum, e.g., "conversation_not_found"
+      "message": "string",    // human-readable
+      "details": { ... }      // optional, additional context
+    }
+  }
+  ```
+- **Money in API payloads:** `paise` field name suffix everywhere (e.g., `amount_paise`). Never `amount`. Forces both ends to think about units.
+- **Datetime:** ISO 8601 with timezone. UTC at storage; let the frontend localize.
+
+---
+
+## Rate limiting
+
+Lightweight, in-memory or Redis-backed (deployment-dependent):
+
+- **`POST /conversations/{id}/turn`:** 30 requests/minute per user, hard. Going above returns 429.
+- **All other endpoints:** 120 requests/minute per user (generous; mostly UI-driven).
+
+This is to prevent runaway costs (OpenAI tokens) more than security. The free-tier of v0 deployment will have its own limits too.
+
+---
+
+## CORS
+
+The API allows requests from:
+- The deployed Next.js origin (production)
+- `localhost:3000` (development)
+
+No wildcards.
+
+---
+
+## Streaming (not v0)
+
+Per [03_agent.md](03_agent.md), v0 does not stream agent responses. The `/turn` endpoint blocks until the agent finishes. UI shows a thinking indicator.
+
+**Why not yet:**
+- Streaming adds frontend complexity (chunked rendering, partial message state).
+- LangGraph's streaming surface is solid but requires careful node design to expose tokens.
+- v0's turn latency (1–5s typical) is short enough that blocking is acceptable.
+
+V0.5 likely adds streaming as part of the real-data milestone.
+
+---
+
+## OpenAPI spec
+
+FastAPI auto-generates the spec. Useful for:
+- Frontend code-gen (optional; can hand-write the TS types instead).
+- Manual testing via the auto-generated `/docs` UI.
+- Future portfolio: linking to the live `/docs` is a clean "look at the API" demo.
+
+---
+
+## Open questions
+
+- **Should `/turn` return decision logs inline or only via `/decision-logs/{turn_id}`?** Tradeoff: inline keeps the dev inspector fast (no second roundtrip), but bloats every response. **Default: return only the `turn_id`**, fetch logs separately when the inspector panel opens. Trigger to revisit: inspector feels laggy.
+
+- **Should we expose seeded data (transactions, bills) via API for the inspector or only via the agent?** Probably yes — a `GET /me/transactions?...` endpoint feeds the inspector a "raw data" tab. **Holding for now**; add when the inspector design firms up.
+
+- **Background job triggers (seeding, categorization).** For v0, run inline with `/auth/sync` (seeding) and at seed time (categorization). If they become slow, push to a background queue. Trigger: a 5+ second `/auth/sync` response.
+
+- **API versioning.** Path prefix `/v1/`? Header? Currently: no version prefix; we'll regret this exactly when we ship a v0.5 that breaks the contract. Decision: **add `/v1/` prefix from the start.** Cheap insurance.
+
+---
+
+## Non-goals
+
+- **No GraphQL.** REST. The surface is small enough.
+- **No public API for third parties.** This is a frontend-to-backend API. No external developers.
+- **No WebSockets in v0.** Polling is enough for the dev inspector if needed; streaming is a v0.5 concern.
+- **No API keys.** Auth0 JWT is the only auth method. No service-to-service in v0.
+- **No bulk endpoints.** Per-turn, per-conversation. Bulk operations (admin export, etc.) are v1+.

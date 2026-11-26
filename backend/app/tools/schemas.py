@@ -1,0 +1,211 @@
+import uuid
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ToolModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class EmptyInput(ToolModel):
+    pass
+
+
+class BalanceAccount(ToolModel):
+    account_id: uuid.UUID
+    name: str
+    kind: str
+    current_balance_paise: int
+
+
+class BalanceReport(ToolModel):
+    accounts: list[BalanceAccount]
+    total_savings_paise: int
+    total_credit_card_outstanding_paise: int
+    net_position_paise: int
+
+
+class TransactionOrder(StrEnum):
+    ASC = "asc"
+    DESC = "desc"
+
+
+class GetTransactionsInput(ToolModel):
+    date_from: date | None = None
+    date_to: date | None = None
+    category: str | None = None
+    merchant: str | None = None
+    account_id: uuid.UUID | None = None
+    min_amount_paise: int | None = None
+    max_amount_paise: int | None = None
+    limit: int = Field(default=50, ge=1, le=500)
+    order: TransactionOrder = TransactionOrder.DESC
+
+
+class TransactionView(ToolModel):
+    transaction_id: uuid.UUID
+    account_id: uuid.UUID
+    amount_paise: int
+    occurred_at: datetime
+    description: str
+    category: str | None
+    merchant: str | None
+    is_recurring: bool
+
+
+class UpcomingBillsInput(ToolModel):
+    horizon_days: int = Field(default=30, ge=1, le=365)
+
+
+class BillView(ToolModel):
+    bill_id: uuid.UUID
+    name: str
+    amount_paise: int
+    next_expected_at: datetime
+    frequency: str
+
+
+class GetGoalsInput(ToolModel):
+    status: Literal["active", "completed", "abandoned"] = "active"
+
+
+class GoalView(ToolModel):
+    goal_id: uuid.UUID
+    description: str
+    target_amount_paise: int | None
+    target_date: date | None
+    progress_amount_paise: int | None
+    status: str
+
+
+class SpendingWindow(StrEnum):
+    LAST_MONTH = "last_month"
+    LAST_3_MONTHS = "last_3_months"
+    LAST_6_MONTHS = "last_6_months"
+    THIS_MONTH_SO_FAR = "this_month_so_far"
+
+
+class AnalyzeSpendingInput(ToolModel):
+    window: SpendingWindow = SpendingWindow.LAST_3_MONTHS
+
+
+class CategorySpend(ToolModel):
+    category: str
+    amount_paise: int
+    share_pct: float
+    mom_change_pct: float | None
+
+
+class MerchantSpend(ToolModel):
+    merchant: str
+    count: int
+    amount_paise: int
+    mom_change_pct: float | None
+
+
+class RecurringCharge(ToolModel):
+    merchant: str
+    monthly_amount_paise: int
+    last_charged_at: datetime
+    dormant_days: int
+
+
+class WeekdayVsWeekendSpike(ToolModel):
+    kind: Literal["weekday_vs_weekend_spike"] = "weekday_vs_weekend_spike"
+    category: str
+    weekend_multiplier: float
+    sample_size: int
+
+
+class DormantSubscription(ToolModel):
+    kind: Literal["dormant_subscription"] = "dormant_subscription"
+    merchant: str
+    amount_paise: int
+    last_used_days_ago: int
+
+
+class CategoryMoMSpike(ToolModel):
+    kind: Literal["category_mom_spike"] = "category_mom_spike"
+    category: str
+    previous_amount_paise: int
+    current_amount_paise: int
+    pct_change: float
+
+
+class SmallRecurringDrainTotal(ToolModel):
+    kind: Literal["small_recurring_drain_total"] = "small_recurring_drain_total"
+    count: int
+    monthly_total_paise: int
+    examples: list[str]
+
+
+class LargeOneTimeSpend(ToolModel):
+    kind: Literal["large_one_time_spend"] = "large_one_time_spend"
+    amount_paise: int
+    occurred_at: datetime
+    merchant: str
+    category: str
+
+
+class NewMerchantHighSpend(ToolModel):
+    kind: Literal["new_merchant_high_spend"] = "new_merchant_high_spend"
+    merchant: str
+    total_paise: int
+    first_seen_at: datetime
+
+
+SpendingPattern = Annotated[
+    WeekdayVsWeekendSpike
+    | DormantSubscription
+    | CategoryMoMSpike
+    | SmallRecurringDrainTotal
+    | LargeOneTimeSpend
+    | NewMerchantHighSpend,
+    Field(discriminator="kind"),
+]
+
+
+class SpendingAnalysis(ToolModel):
+    window: SpendingWindow
+    date_from: date
+    date_to: date
+    total_spend_paise: int
+    by_category: list[CategorySpend]
+    by_merchant_top_10: list[MerchantSpend]
+    recurring_charges: list[RecurringCharge]
+    patterns_detected: list[SpendingPattern]
+
+
+class ComparePeriodsInput(ToolModel):
+    period_a: SpendingWindow
+    period_b: SpendingWindow
+
+
+class CategoryDifference(ToolModel):
+    category: str
+    amount_diff_paise: int
+    pct_change: float | None
+
+
+class PeriodComparison(ToolModel):
+    period_a: SpendingAnalysis
+    period_b: SpendingAnalysis
+    diff_by_category: list[CategoryDifference]
+    notable_changes: list[str]
+
+
+class SimulatePurchaseInput(ToolModel):
+    amount_paise: int = Field(gt=0)
+    purchase_date: date | None = None
+
+
+class AffordabilityCheck(ToolModel):
+    current_balance_paise: int
+    committed_outflows_paise: int
+    goal_buffer_needed_paise: int
+    headroom_after_purchase_paise: int
+    verdict: Literal["comfortable", "tight", "risky", "blocked"]
+    reasoning_blocks: list[str]

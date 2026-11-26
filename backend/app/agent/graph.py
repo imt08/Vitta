@@ -1,0 +1,320 @@
+import uuid
+from time import perf_counter
+from typing import NotRequired, TypedDict, cast
+
+from langgraph.graph import END, START, StateGraph
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.model import AgentModel
+from app.agent.schemas import IntentKind
+from app.agent.tools import execute_tool
+from app.db.models import Goal
+from app.domain.enums import GoalStatus
+from app.memory.service import MemoryService
+from app.memory.vector_store import MemoryVectorStore
+from app.repositories.conversations import ConversationRepository
+from app.repositories.decision_logs import DecisionLogRepository
+from app.tools.registry import FINANCE_TOOLS
+
+
+class AgentState(TypedDict):
+    user_id: uuid.UUID
+    conversation_id: uuid.UUID
+    turn_id: uuid.UUID
+    trigger_message_id: uuid.UUID | None
+    message: str
+    cold_start: bool
+    intent: NotRequired[str]
+    context: NotRequired[dict[str, object]]
+    tool_calls: NotRequired[list[dict[str, object]]]
+    tool_results: NotRequired[list[dict[str, object]]]
+    memory_writes: NotRequired[list[str]]
+    response: NotRequired[str]
+    total_tokens: NotRequired[int]
+
+
+class AgentGraphRunner:
+    def __init__(
+        self,
+        model: AgentModel,
+        vector_store: MemoryVectorStore,
+        memory_top_k: int = 5,
+    ) -> None:
+        self.model = model
+        self.vector_store = vector_store
+        self.memory_top_k = memory_top_k
+
+    async def run(self, initial: AgentState, session: AsyncSession) -> AgentState:
+        logs = DecisionLogRepository(session, initial["user_id"])
+        memories = MemoryService(session, initial["user_id"], self.model, self.vector_store)
+
+        async def log(
+            state: AgentState,
+            node: str,
+            event_kind: str,
+            payload: dict[str, object],
+            duration_ms: int | None = None,
+        ) -> None:
+            await logs.append(
+                state["turn_id"],
+                state["conversation_id"],
+                state["trigger_message_id"],
+                node,
+                event_kind,
+                payload,
+                duration_ms,
+            )
+            await session.commit()
+
+        async def classify_turn(state: AgentState) -> dict[str, object]:
+            started = perf_counter()
+            await log(
+                state,
+                "classify_turn",
+                "turn_start",
+                {
+                    "cold_start": state["cold_start"],
+                    "user_message_preview": state["message"][:200],
+                },
+                round((perf_counter() - started) * 1000),
+            )
+            return {}
+
+        async def parse_intent(state: AgentState) -> dict[str, object]:
+            started = perf_counter()
+            if state["cold_start"]:
+                intent = IntentKind.COLD_START
+                confidence = 1.0
+                usage_in = usage_out = 0
+            else:
+                result = await self.model.classify(state["message"])
+                intent = result.value.intent
+                confidence = result.value.confidence
+                usage_in = result.usage.input_tokens
+                usage_out = result.usage.output_tokens
+            await log(
+                state,
+                "parse_intent",
+                "intent_classified",
+                {
+                    "intent": intent.value,
+                    "confidence": confidence,
+                    "llm_input_tokens": usage_in,
+                    "llm_output_tokens": usage_out,
+                },
+                round((perf_counter() - started) * 1000),
+            )
+            return {"intent": intent.value, "total_tokens": usage_in + usage_out}
+
+        async def retrieve_context(state: AgentState) -> dict[str, object]:
+            started = perf_counter()
+            conversation_repository = ConversationRepository(session, state["user_id"])
+            history = await conversation_repository.messages(state["conversation_id"], limit=20)
+            goals = list(
+                (
+                    await session.scalars(
+                        select(Goal).where(
+                            Goal.user_id == state["user_id"], Goal.status == GoalStatus.ACTIVE
+                        )
+                    )
+                ).all()
+            )
+            query = state["message"] or "financial habits, commitments, and preferences"
+            memory_results = await memories.search(query, self.memory_top_k)
+            context: dict[str, object] = {
+                "messages": [
+                    {"role": message.role.value, "content": message.content} for message in history
+                ],
+                "goals": [
+                    {
+                        "id": str(goal.id),
+                        "description": goal.description,
+                        "target_amount_paise": goal.target_amount_paise,
+                        "target_date": goal.target_date.isoformat() if goal.target_date else None,
+                        "progress_amount_paise": goal.progress_amount_paise,
+                    }
+                    for goal in goals
+                ],
+                "memories": [
+                    {
+                        "id": str(item.memory.id),
+                        "kind": item.memory.kind.value,
+                        "content": item.memory.content,
+                        "similarity_score": round(item.score, 4),
+                    }
+                    for item in memory_results
+                ],
+            }
+            await log(
+                state,
+                "retrieve_context",
+                "context_retrieved",
+                {
+                    "message_count": len(history),
+                    "goal_count": len(goals),
+                    "memory_count": len(memory_results),
+                    "memory_ids": [str(item.memory.id) for item in memory_results],
+                },
+                round((perf_counter() - started) * 1000),
+            )
+            for item in memory_results:
+                await log(
+                    state,
+                    "retrieve_context",
+                    "memory_read",
+                    {
+                        "memory_id": str(item.memory.id),
+                        "kind": item.memory.kind.value,
+                        "similarity_score": round(item.score, 4),
+                        "content_preview": item.memory.content[:200],
+                    },
+                )
+            return {"context": context}
+
+        async def plan_tools(state: AgentState) -> dict[str, object]:
+            started = perf_counter()
+            result = await self.model.plan_tools(
+                state["message"],
+                IntentKind(state["intent"]),
+                state["context"],
+                [definition.openai_schema() for definition in FINANCE_TOOLS.values()],
+            )
+            calls = [call.model_dump(mode="json") for call in result.value.calls[:8]]
+            await log(
+                state,
+                "plan_tools",
+                "tool_plan_decided",
+                {
+                    "planned_tools": [
+                        {"name": call["name"], "args_summary": call["arguments"]} for call in calls
+                    ],
+                    "llm_input_tokens": result.usage.input_tokens,
+                    "llm_output_tokens": result.usage.output_tokens,
+                },
+                round((perf_counter() - started) * 1000),
+            )
+            return {
+                "tool_calls": calls,
+                "total_tokens": state.get("total_tokens", 0) + result.usage.total_tokens,
+            }
+
+        async def execute_tools(state: AgentState) -> dict[str, object]:
+            results: list[dict[str, object]] = []
+            for call in state.get("tool_calls", [])[:8]:
+                name = str(call["name"])
+                arguments = cast(dict[str, object], call.get("arguments", {}))
+                result, duration_ms = await execute_tool(name, arguments, state["user_id"], session)
+                results.append(result)
+                await log(
+                    state,
+                    "execute_tools",
+                    "tool_call",
+                    {
+                        "tool_name": name,
+                        "args": arguments,
+                        "result_summary": cast(dict[str, object], result.get("summary", {})),
+                        "error": result.get("error"),
+                    },
+                    duration_ms,
+                )
+            return {"tool_results": results}
+
+        async def maybe_extract_memory(state: AgentState) -> dict[str, object]:
+            if state["cold_start"] or state["trigger_message_id"] is None:
+                return {"memory_writes": []}
+            started = perf_counter()
+            result = await self.model.extract_memories(state["message"])
+            candidates = result.value.candidates
+            await log(
+                state,
+                "maybe_extract_memory",
+                "memory_extracted",
+                {
+                    "candidates": [
+                        {
+                            "kind": candidate.kind.value,
+                            "content_preview": candidate.content[:200],
+                            "confidence": candidate.confidence,
+                        }
+                        for candidate in candidates
+                    ],
+                    "llm_input_tokens": result.usage.input_tokens,
+                    "llm_output_tokens": result.usage.output_tokens,
+                },
+                round((perf_counter() - started) * 1000),
+            )
+            written: list[str] = []
+            for candidate in candidates:
+                write_result = await memories.write(
+                    candidate.kind,
+                    candidate.content,
+                    candidate.confidence,
+                    state["trigger_message_id"],
+                )
+                written.append(str(write_result.memory.id))
+                await log(
+                    state,
+                    "maybe_extract_memory",
+                    "memory_write",
+                    {
+                        "memory_id": str(write_result.memory.id),
+                        "kind": write_result.memory.kind.value,
+                        "content_preview": write_result.memory.content[:200],
+                        "relation_to_existing": write_result.relation,
+                        "embedding_status": write_result.memory.embedding_status.value,
+                    },
+                )
+            return {
+                "memory_writes": written,
+                "total_tokens": state.get("total_tokens", 0) + result.usage.total_tokens,
+            }
+
+        async def synthesize_response(state: AgentState) -> dict[str, object]:
+            started = perf_counter()
+            result = await self.model.synthesize(
+                state["message"],
+                IntentKind(state["intent"]),
+                state["context"],
+                state.get("tool_results", []),
+                state["cold_start"],
+            )
+            await log(
+                state,
+                "synthesize_response",
+                "response_synthesized",
+                {
+                    "response_length": len(result.value),
+                    "llm_input_tokens": result.usage.input_tokens,
+                    "llm_output_tokens": result.usage.output_tokens,
+                    "tool_results_used": [
+                        str(item.get("name"))
+                        for item in state.get("tool_results", [])
+                        if item.get("error") is None
+                    ],
+                },
+                round((perf_counter() - started) * 1000),
+            )
+            return {
+                "response": result.value,
+                "total_tokens": state.get("total_tokens", 0) + result.usage.total_tokens,
+            }
+
+        builder = StateGraph(AgentState)
+        builder.add_node("classify_turn", classify_turn)
+        builder.add_node("parse_intent", parse_intent)
+        builder.add_node("retrieve_context", retrieve_context)
+        builder.add_node("plan_tools", plan_tools)
+        builder.add_node("execute_tools", execute_tools)
+        builder.add_node("maybe_extract_memory", maybe_extract_memory)
+        builder.add_node("synthesize_response", synthesize_response)
+        builder.add_edge(START, "classify_turn")
+        builder.add_edge("classify_turn", "parse_intent")
+        builder.add_edge("parse_intent", "retrieve_context")
+        builder.add_edge("retrieve_context", "plan_tools")
+        builder.add_edge("plan_tools", "execute_tools")
+        builder.add_edge("execute_tools", "maybe_extract_memory")
+        builder.add_edge("maybe_extract_memory", "synthesize_response")
+        builder.add_edge("synthesize_response", END)
+        final = await builder.compile().ainvoke(initial)
+        return cast(AgentState, final)
