@@ -14,6 +14,7 @@ from app.agent.schemas import (
     GoalCandidate,
     IntentDecision,
     IntentKind,
+    LLMToolPlan,
     MemoryCandidate,
     MemoryExtraction,
     ModelResult,
@@ -109,13 +110,15 @@ class OpenAIAgentModel:
     ) -> ModelResult[ToolPlan]:
         prompt = (
             "Plan only the deterministic tools needed to answer the user. Never invent a tool. "
-            "Use the exact JSON argument names from the schemas. At most 8 calls.\n\n"
+            "Give each call's arguments as a JSON object string in `arguments_json`, using the "
+            "exact argument names from the tool's schema. At most 8 calls.\n\n"
             f"Intent: {intent.value}\nMessage: {message}\n"
             f"Context summary: {json.dumps(context, default=str)[:6000]}\n"
             f"Available tools: {json.dumps(list(tool_schemas), default=str)[:12000]}"
         )
-        result = await self._parse(self.heavy_model, prompt, ToolPlan)
-        return cast(ModelResult[ToolPlan], result)
+        result = await self._parse(self.heavy_model, prompt, LLMToolPlan)
+        plan = cast(LLMToolPlan, result.value).to_plan()
+        return ModelResult(plan, result.usage)
 
     async def extract_memories(
         self,

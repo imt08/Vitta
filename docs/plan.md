@@ -61,6 +61,8 @@ Not part of v0: statement upload, charts, streaming, proactive notifications. Th
 | G8 | No rate limiting, no structured JSON request logs, no list endpoint for decision logs. | [main.py](../backend/app/main.py), [api/conversations.py](../backend/app/api/conversations.py) | Steps 7, 10 |
 | G9 | Not deployed. Not a git repo. No frontend CI. `qdrant:latest` unpinned. | [compose.yaml](../compose.yaml), [ci.yml](../.github/workflows/ci.yml) | ~~Step 1~~ git, Qdrant pin and frontend CI done · Step 11 |
 | G10 | `TransactionCategoryCache` is defined but unused. The catalogue sets categories, which is fine for v0. | [db/models.py](../backend/app/db/models.py) | v0.5 |
+| G11 | **The agent shows wrong rupee amounts.** Tools return paise and the LLM converts them itself, e.g. rent ₹35,000 shown as "₹3,500" (cheap profile, first baseline). Breaks the hard rule "never produce confidently-wrong financial numbers". | [agent/tools.py](../backend/app/agent/tools.py), [model.py](../backend/app/agent/model.py) | Next, before Step 3 |
+| G12 | ~~The OpenAI path never worked: `ToolPlan.arguments` (a free-form object) is rejected by strict structured outputs.~~ | [schemas.py](../backend/app/agent/schemas.py) | ✅ Fixed (arguments sent as a JSON string; offline strict-schema test added) |
 
 ---
 
@@ -90,7 +92,7 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] Pin the Qdrant image in [compose.yaml](../compose.yaml) to a specific version (`v1.20.2`).
 - [x] Add a `frontend` job to [ci.yml](../.github/workflows/ci.yml): `npm ci`, lint, typecheck, build.
 - [x] Confirm both CI jobs are green on GitHub.
-- [ ] Baseline run with `--model openai`, to see G3 and G4 and judge the replies.
+- [x] Baseline run with `--model openai` (cheap profile). Found G11 and G12.
 - [x] Create `backend/evals/` ([README](../backend/evals/README.md)):
   - `scenarios/*.yaml`: a persona, a list of sessions, each a list of user turns, plus checks per turn.
   - Scenarios to write: **Priya S1+S2** (a savings plan, then a purchase three days later), **Flow 0 opener** for each persona, **Flow 2 affordability**, **Flow 3 spending review**, **Flow 4 cross-session memory** (goal stated in conversation A, recalled in conversation B), **change of mind** (for Step 3).
@@ -255,3 +257,4 @@ One line per finished step: what was done, and what's open.
 - **2026-11-26** — Wrote the plan. Status snapshot taken. Next: Step 1.
 - **2026-11-26** — Step 1 (local part) done: repo on GitHub, flaky test fixed, Qdrant pinned, frontend CI, eval harness with 6 scenarios. Local run: 22 PASS · 9 XFAIL (all G1/G2) · 0 FAIL, which matches the prediction. Open: confirm CI green, OpenAI baseline run. Next: Step 2.
 - **2026-11-26** — CI confirmed green. Step 2 done: goals are created and updated from chat (validated and converted in code, never duplicated), `goal_extracted` is logged, and the same turn's reply sees the new goal. Local evals: 29 PASS · 2 XFAIL (G2) · 0 FAIL; 55 tests pass. Open: OpenAI baseline (blocked on an API key). Next: Step 3.
+- **2026-11-27** — First OpenAI baseline (cheap profile, ~153K tokens, free pool). It first failed 30/31: the OpenAI path had never worked (G12, fixed). After the fix: 21 PASS · 8 FAIL · 2 XFAIL. Cross-session memory works for real (Thursday recalls the ₹30,000 house fund and reserves it). Failures: openers too long and missing a question, markdown bold everywhere, asks for salary it could see, misses the Europe goal, one tool choice and one intent wrong (mostly Step 6 prompt work). Worst finding: **G11, wrong rupee amounts**. Next: fix G11, then Step 3.

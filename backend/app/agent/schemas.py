@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -33,6 +34,37 @@ class PlannedToolCall(AgentSchema):
 
 class ToolPlan(AgentSchema):
     calls: list[PlannedToolCall] = Field(default_factory=list, max_length=8)
+
+
+class LLMToolCall(AgentSchema):
+    """What the model returns for one call.
+
+    OpenAI's strict structured outputs can't express a free-form object, so arguments travel
+    as a JSON string and are parsed in code. Each tool's input model then validates them.
+    """
+
+    name: str
+    arguments_json: str = Field(
+        description='JSON object of arguments for the tool, e.g. {"window": "last_month"}. '
+        'Use "{}" when the tool takes no arguments.'
+    )
+
+    def to_planned(self) -> PlannedToolCall:
+        try:
+            parsed = json.loads(self.arguments_json or "{}")
+        except json.JSONDecodeError:
+            parsed = None
+        if not isinstance(parsed, dict):
+            # Fails the tool's input validation, so it shows up as a tool error, not a crash.
+            parsed = {"_unparseable_arguments": self.arguments_json[:200]}
+        return PlannedToolCall(name=self.name, arguments=parsed)
+
+
+class LLMToolPlan(AgentSchema):
+    calls: list[LLMToolCall] = Field(default_factory=list, max_length=8)
+
+    def to_plan(self) -> ToolPlan:
+        return ToolPlan(calls=[call.to_planned() for call in self.calls])
 
 
 class MemoryCandidate(AgentSchema):
