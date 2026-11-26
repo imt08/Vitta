@@ -59,7 +59,7 @@ Not part of v0: statement upload, charts, streaming, proactive notifications. Th
 | G6 | Tools use `date.today()` (the server's timezone), not Asia/Kolkata. | [finance.py](../backend/app/tools/finance.py) | Step 5 |
 | G7 | No Auth0. `get_current_user` only works in development. No `/auth/sync` or `/me`. | [api/dependencies.py](../backend/app/api/dependencies.py) | Steps 8–9 |
 | G8 | No rate limiting, no structured JSON request logs, no list endpoint for decision logs. | [main.py](../backend/app/main.py), [api/conversations.py](../backend/app/api/conversations.py) | Steps 7, 10 |
-| G9 | Not deployed. Not a git repo. No frontend CI. `qdrant:latest` unpinned. | [compose.yaml](../compose.yaml), [ci.yml](../.github/workflows/ci.yml) | Steps 1, 11 |
+| G9 | Not deployed. Not a git repo. No frontend CI. `qdrant:latest` unpinned. | [compose.yaml](../compose.yaml), [ci.yml](../.github/workflows/ci.yml) | ~~Step 1~~ git, Qdrant pin and frontend CI done · Step 11 |
 | G10 | `TransactionCategoryCache` is defined but unused. The catalogue sets categories, which is fine for v0. | [db/models.py](../backend/app/db/models.py) | v0.5 |
 
 ---
@@ -85,10 +85,13 @@ A step is done only when all of these hold:
 The goal of this phase is to make the core demo genuinely good while it's still local and fast to iterate on.
 
 #### Step 1 — Repo and eval harness
-- [ ] `git init`, first commit, push to a GitHub repo. CI goes green on the first push.
-- [ ] Pin the Qdrant image in [compose.yaml](../compose.yaml) to a specific version.
-- [ ] Add a `frontend` job to [ci.yml](../.github/workflows/ci.yml): `npm ci`, lint, typecheck, build.
-- [ ] Create `backend/evals/`:
+- [x] `git init`, first commit, push to a GitHub repo ([imt08/Vitta](https://github.com/imt08/Vitta)). CI goes green on the first push.
+- [x] Fix the flaky `test_conversation_api` (decision-log events tied on `created_at`; now ordered by a per-turn `sequence`).
+- [x] Pin the Qdrant image in [compose.yaml](../compose.yaml) to a specific version (`v1.20.2`).
+- [x] Add a `frontend` job to [ci.yml](../.github/workflows/ci.yml): `npm ci`, lint, typecheck, build.
+- [ ] Confirm both CI jobs are green on GitHub (the repo is private, so check the Actions tab).
+- [ ] Baseline run with `--model openai`, to see G3 and G4 and judge the replies.
+- [x] Create `backend/evals/` ([README](../backend/evals/README.md)):
   - `scenarios/*.yaml`: a persona, a list of sessions, each a list of user turns, plus checks per turn.
   - Scenarios to write: **Priya S1+S2** (a savings plan, then a purchase three days later), **Flow 0 opener** for each persona, **Flow 2 affordability**, **Flow 3 spending review**, **Flow 4 cross-session memory** (goal stated in conversation A, recalled in conversation B), **change of mind** (for Step 3).
   - `run.py`: seeds a user, drives `ConversationService.run_turn`, then checks the decision logs. Checks cover tools called (by name and order), `memory_read` and `memory_write` counts and kinds, `goal_extracted`, and response length. Results are printed as a table.
@@ -203,6 +206,10 @@ These are in the steps above but aren't essential to the v0 goal. If one turns i
 
 Append new entries at the top. Format: date, decision, why, and which design doc was affected.
 
+- **2026-11-26** — Decision-log events get a per-turn `sequence` (unique with `turn_id`) and are ordered by it, not by `created_at`. *Why:* timestamps tie on coarse clocks, which made event order random. *Docs:* [01](design/01_data_model.md), [07](design/07_observability.md).
+- **2026-11-26** — Evals mark known gaps per check (`known_gaps: {G1: [check]}`), not per turn, and split `expect` (both models) from `expect_openai` (real model only). *Why:* a whole-turn marker would hide unrelated real failures, and the local model can't exercise judgment.
+- **2026-11-26** — Product named **Vitta**. Internal `finance_ai` identifiers (DB, Qdrant collection, package names) kept so local data keeps working.
+
 - **2026-11-26** — No time-boxing: the plan is an ordered list of steps with no dates or estimates. Agent quality (Phase A) comes before infrastructure (Phase B). *Why:* the core demo (Flows 2 and 4) has to be good before friends see it. *Docs:* [product.md](product.md).
 - **2026-11-26** — Single conversation per user; the inspector is a drawer, not a separate page. *Why:* simpler, and better for a demo. *Docs:* [06](design/06_conversation.md), [09](design/09_frontend.md).
 - **2026-11-26** — Goals are extracted inside `maybe_extract_memory`, per [05](design/05_tools.md#what-the-agent-does-not-get-as-tools). The original extraction prompt excluded goals, which was a bug, fixed in Step 2.
@@ -243,3 +250,4 @@ The real-data milestone, in order ([product.md § What v0.5 ships](product.md#wh
 One line per finished step: what was done, and what's open.
 
 - **2026-11-26** — Wrote the plan. Status snapshot taken. Next: Step 1.
+- **2026-11-26** — Step 1 (local part) done: repo on GitHub, flaky test fixed, Qdrant pinned, frontend CI, eval harness with 6 scenarios. Local run: 22 PASS · 9 XFAIL (all G1/G2) · 0 FAIL, which matches the prediction. Open: confirm CI green, OpenAI baseline run. Next: Step 2.

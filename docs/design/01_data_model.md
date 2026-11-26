@@ -208,6 +208,7 @@ Structured log of every agent decision per turn. Powers Flow 5 (the dev inspecto
 | `payload` | jsonb | Event-specific (tool args, memory IDs, LLM input/output summary) |
 | `created_at` | timestamp | |
 | `duration_ms` | integer | |
+| `sequence` | integer, unique with `turn_id` | Order of events within a turn. Readers sort by this, not `created_at`, which ties on coarse clocks |
 
 See [07_observability.md](07_observability.md) for shape details.
 

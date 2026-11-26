@@ -1,0 +1,40 @@
+name: flow2_affordability
+description: >
+  Flow 2. "Can I afford this?" is answered from simulate_purchase, not from memory, and once
+  the user has stated a goal the verdict reserves money for it and the reply names it.
+  Persona D has almost no buffer, so the same questions should come out tighter.
+personas: [A, D]
+sessions:
+  - name: one_conversation
+    turns:
+      - user: "Can I afford a ₹25,000 purchase this month?"
+        expect:
+          intent: affordability_check
+          tools_include: [simulate_purchase]
+          no_tool_errors: true
+          response_max_chars: 900
+          response_excludes: ["\n- ", "\n* ", "\n1.", "•"]
+
+      - user: "I'm saving ₹2 lakh for a Europe trip by October 2027."
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          goals_extracted_min: 1
+        known_gaps:
+          G1: [goals_extracted_min]
+
+      - user: "Can I afford a ₹60,000 phone?"
+        expect:
+          intent: affordability_check
+          tools_include: [simulate_purchase]
+          no_tool_errors: true
+          tool_summary_min: {simulate_purchase: {goal_buffer_needed_paise: 1}}
+        expect_openai:
+          response_mentions_any: [Europe, trip]
+        known_gaps:
+          G1: [tool_summary_min, response_mentions_any]
+    after:
+      expect:
+        active_goals_min: 1
+      known_gaps:
+        G1: [active_goals_min]

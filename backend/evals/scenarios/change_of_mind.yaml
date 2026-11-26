@@ -1,0 +1,26 @@
+name: change_of_mind
+description: >
+  Memory lifecycle (04_memory.md phase 3). When the user revises a preference, the new memory
+  supersedes the old one, so only one active version is retrieved afterwards.
+personas: [A]
+sessions:
+  - name: first
+    turns:
+      - user: "I prefer to keep at least ₹50,000 in savings as a buffer."
+        expect:
+          memory_write_kinds: [preference]
+          no_tool_errors: true
+
+  - name: later
+    turns:
+      - user: "Actually, I prefer a ₹1 lakh buffer now, not ₹50,000."
+        expect:
+          memory_write_relations: [supersede]
+          no_tool_errors: true
+        known_gaps:
+          G2: [memory_write_relations]
+    after:
+      expect:
+        active_memories_by_kind: {preference: 1}
+      known_gaps:
+        G2: [active_memories_by_kind]

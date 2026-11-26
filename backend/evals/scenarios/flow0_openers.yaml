@@ -1,0 +1,15 @@
+name: flow0_openers
+description: >
+  Flow 0. A new conversation opens with at most two specific, non-obvious observations from
+  the persona's data, briefly, with no lists, ending in an open invitation.
+personas: [A, B, C, D, E]
+sessions:
+  - name: first_visit
+    opener: true
+    opener_expect:
+      tools_include: [analyze_spending]
+      no_tool_errors: true
+      event_kinds_include: [turn_start, context_retrieved, tool_plan_decided, response_synthesized, turn_end]
+      response_max_chars: 700
+      response_mentions_any: ["?"]
+      response_excludes: ["\n- ", "\n* ", "\n1.", "•"]

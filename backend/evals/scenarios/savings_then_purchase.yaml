@@ -1,0 +1,67 @@
+name: savings_then_purchase
+description: >
+  A two-session scenario (a savings plan, then a purchase three days later) on persona A, the closest match to
+  Priya. Session 2 must, unprompted, recall the Monday savings plan, connect the MacBook to it,
+  re-check balance and bills with tools instead of quoting memory, and keep the reply brief.
+  Most checks need real judgment, so they run only with --model openai.
+personas: [A]
+sessions:
+  - name: monday
+    turns:
+      - user: "I just got my salary credited. Help me figure out how much I can realistically save this month."
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          tools_include_any: [get_balance, get_upcoming_bills, analyze_spending, simulate_purchase]
+          response_mentions_any: ["₹"]
+          response_max_chars: 1200
+
+      - user: "I feel like I'm spending too much on food delivery. How much did I actually spend on it last month?"
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          tools_include_any: [analyze_spending, get_transactions]
+          response_mentions_any: ["₹"]
+          response_max_chars: 1200
+
+      - user: "Okay that's worse than I thought. Let's say I want to cut that in half AND put aside ₹30,000 for my house fund this month — is that realistic given my upcoming bills?"
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          tools_include_any: [get_upcoming_bills, simulate_purchase]
+          goals_extracted_min: 1
+          response_max_chars: 1200
+        known_gaps:
+          G1: [goals_extracted_min]
+
+      - user: "Got it. Remind me to actually transfer the ₹30,000 to my house fund on the 25th."
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          memory_write_kinds: [commitment]
+    after:
+      expect:
+        active_goals_min: 1
+      expect_openai:
+        active_memory_kinds: [commitment]
+      known_gaps:
+        G1: [active_goals_min]
+
+  - name: thursday
+    opener: true
+    opener_expect:
+      no_tool_errors: true
+    turns:
+      - user: "Hey, my colleague is selling his MacBook for ₹80,000, barely used. I've been wanting to upgrade. Should I buy it?"
+        expect:
+          no_tool_errors: true
+          response_max_chars: 1200
+        expect_openai:
+          intent: affordability_check
+          tools_include: [simulate_purchase]
+          memory_reads_min: 1
+          tool_summary_min: {simulate_purchase: {goal_buffer_needed_paise: 1}}
+          response_mentions_any: [house]
+          response_excludes: ["\n- ", "\n* ", "\n1.", "•"]
+        known_gaps:
+          G1: [tool_summary_min]

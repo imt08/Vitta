@@ -1,0 +1,35 @@
+name: flow4_cross_session
+description: >
+  Flow 4. A commitment made in one conversation is remembered in a later one and shapes the
+  answer to an affordability question there, while the numbers still come from tools.
+personas: [A]
+sessions:
+  - name: monday
+    turns:
+      - user: "I'm going to put ₹30,000 into my house fund on the 25th."
+        expect:
+          memory_write_kinds: [commitment]
+          no_tool_errors: true
+    after:
+      expect:
+        active_memory_kinds: [commitment]
+        active_goals_min: 1
+      known_gaps:
+        G1: [active_goals_min]
+
+  - name: thursday
+    opener: true
+    opener_expect:
+      no_tool_errors: true
+    turns:
+      - user: "Can I afford an ₹80,000 laptop?"
+        expect:
+          intent: affordability_check
+          tools_include: [simulate_purchase]
+          memory_reads_min: 1
+          no_tool_errors: true
+          tool_summary_min: {simulate_purchase: {goal_buffer_needed_paise: 1}}
+        expect_openai:
+          response_mentions_any: [house, "30,000", "30k"]
+        known_gaps:
+          G1: [tool_summary_min]

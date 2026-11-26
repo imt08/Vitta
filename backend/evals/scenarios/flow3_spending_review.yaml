@@ -1,0 +1,23 @@
+name: flow3_spending_review
+description: >
+  Flow 3. "Where did my money go?" is answered from aggregations and patterns computed by
+  tools, with specific rupee amounts, briefly.
+personas: [A, E]
+sessions:
+  - name: review
+    turns:
+      - user: "Where did my money go last month?"
+        expect:
+          intent: spending_review
+          tools_include_any: [analyze_spending, compare_periods, get_transactions]
+          no_tool_errors: true
+          response_max_chars: 900
+          response_mentions_any: ["₹"]
+          response_excludes: ["\n- ", "\n* ", "\n1.", "•"]
+
+      - user: "How much did I spend on food delivery last month?"
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          tools_include_any: [analyze_spending, get_transactions]
+          response_mentions_any: ["₹"]
