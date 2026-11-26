@@ -1,21 +1,32 @@
 import uuid
+from datetime import date
 from time import perf_counter
 from typing import NotRequired, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.model import AgentModel
 from app.agent.schemas import IntentKind
 from app.agent.tools import execute_tool
 from app.db.models import Goal
-from app.domain.enums import GoalStatus
 from app.memory.service import MemoryService
 from app.memory.vector_store import MemoryVectorStore
 from app.repositories.conversations import ConversationRepository
 from app.repositories.decision_logs import DecisionLogRepository
+from app.repositories.goals import GoalRepository
+from app.services.goals import apply_goal_candidates
 from app.tools.registry import FINANCE_TOOLS
+
+
+def _goal_context(goal: Goal) -> dict[str, object]:
+    return {
+        "id": str(goal.id),
+        "description": goal.description,
+        "target_amount_paise": goal.target_amount_paise,
+        "target_date": goal.target_date.isoformat() if goal.target_date else None,
+        "progress_amount_paise": goal.progress_amount_paise,
+    }
 
 
 class AgentState(TypedDict):
@@ -111,31 +122,14 @@ class AgentGraphRunner:
             started = perf_counter()
             conversation_repository = ConversationRepository(session, state["user_id"])
             history = await conversation_repository.messages(state["conversation_id"], limit=20)
-            goals = list(
-                (
-                    await session.scalars(
-                        select(Goal).where(
-                            Goal.user_id == state["user_id"], Goal.status == GoalStatus.ACTIVE
-                        )
-                    )
-                ).all()
-            )
+            goals = await GoalRepository(session, state["user_id"]).list_active()
             query = state["message"] or "financial habits, commitments, and preferences"
             memory_results = await memories.search(query, self.memory_top_k)
             context: dict[str, object] = {
                 "messages": [
                     {"role": message.role.value, "content": message.content} for message in history
                 ],
-                "goals": [
-                    {
-                        "id": str(goal.id),
-                        "description": goal.description,
-                        "target_amount_paise": goal.target_amount_paise,
-                        "target_date": goal.target_date.isoformat() if goal.target_date else None,
-                        "progress_amount_paise": goal.progress_amount_paise,
-                    }
-                    for goal in goals
-                ],
+                "goals": [_goal_context(goal) for goal in goals],
                 "memories": [
                     {
                         "id": str(item.memory.id),
@@ -224,7 +218,9 @@ class AgentGraphRunner:
             if state["cold_start"] or state["trigger_message_id"] is None:
                 return {"memory_writes": []}
             started = perf_counter()
-            result = await self.model.extract_memories(state["message"])
+            context_goals = cast(list[dict[str, object]], state["context"].get("goals", []))
+            today = date.today()
+            result = await self.model.extract_memories(state["message"], context_goals, today)
             candidates = result.value.candidates
             await log(
                 state,
@@ -238,6 +234,15 @@ class AgentGraphRunner:
                             "confidence": candidate.confidence,
                         }
                         for candidate in candidates
+                    ],
+                    "goal_candidates": [
+                        {
+                            "description_preview": goal.description[:200],
+                            "action": goal.action.value,
+                            "target_amount_rupees": goal.target_amount_rupees,
+                            "target_date": goal.target_date,
+                        }
+                        for goal in result.value.goals
                     ],
                     "llm_input_tokens": result.usage.input_tokens,
                     "llm_output_tokens": result.usage.output_tokens,
@@ -265,7 +270,38 @@ class AgentGraphRunner:
                         "embedding_status": write_result.memory.embedding_status.value,
                     },
                 )
+
+            context = state["context"]
+            if result.value.goals:
+                goal_repository = GoalRepository(session, state["user_id"])
+                goal_results = await apply_goal_candidates(
+                    goal_repository, result.value.goals, today
+                )
+                await session.commit()
+                for goal_result in goal_results:
+                    goal = goal_result.goal
+                    await log(
+                        state,
+                        "maybe_extract_memory",
+                        "goal_extracted",
+                        {
+                            "goal_id": str(goal.id),
+                            "description_preview": goal.description[:200],
+                            "action": goal_result.action,
+                            "target_amount_paise": goal.target_amount_paise,
+                            "target_date": goal.target_date.isoformat()
+                            if goal.target_date
+                            else None,
+                            "dropped_fields": goal_result.dropped,
+                        },
+                    )
+                # The reply in this same turn should know about the goal it just heard.
+                context = {
+                    **context,
+                    "goals": [_goal_context(g) for g in await goal_repository.list_active()],
+                }
             return {
+                "context": context,
                 "memory_writes": written,
                 "total_tokens": state.get("total_tokens", 0) + result.usage.total_tokens,
             }

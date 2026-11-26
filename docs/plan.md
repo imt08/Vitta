@@ -51,8 +51,8 @@ Not part of v0: statement upload, charts, streaming, proactive notifications. Th
 
 | # | Gap | Where | Fixed in |
 |---|---|---|---|
-| G1 | **Goals are never created from chat.** The extraction prompt excludes them and nothing else writes Goal rows, so `_goal_buffer` in `simulate_purchase` always returns 0. This breaks goal-grounded answers and Flow 4. | [model.py](../backend/app/agent/model.py), [finance.py](../backend/app/tools/finance.py) | Step 2 |
-| G2 | Memory extraction only sees the user's message. Dedupe is exact-match only. Memories can't be superseded or archived. | [memory/service.py](../backend/app/memory/service.py), [repositories/memories.py](../backend/app/repositories/memories.py) | Step 3 |
+| G1 | ~~**Goals are never created from chat.**~~ The extraction prompt excludes them and nothing else writes Goal rows, so `_goal_buffer` in `simulate_purchase` always returns 0. This breaks goal-grounded answers and Flow 4. | [model.py](../backend/app/agent/model.py), [finance.py](../backend/app/tools/finance.py) | ✅ Fixed in Step 2 |
+| G2 | Memory extraction only sees the user's message. Dedupe is exact-match only. `MemoryRepository.supersede` and `.archive` exist but nothing calls them. | [memory/service.py](../backend/app/memory/service.py), [repositories/memories.py](../backend/app/repositories/memories.py) | Step 3 |
 | G3 | The graph is linear: it never loops from execute_tools back to plan_tools, and the planner never sees tool results. | [graph.py](../backend/app/agent/graph.py) | Step 4 |
 | G4 | The `search_memories` tool is missing. | [tools/registry.py](../backend/app/tools/registry.py) | Step 4 |
 | G5 | No LLM retry or honest error message. No 60s turn cap. | [model.py](../backend/app/agent/model.py), [services/conversations.py](../backend/app/services/conversations.py) | Step 5 |
@@ -89,7 +89,7 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] Fix the flaky `test_conversation_api` (decision-log events tied on `created_at`; now ordered by a per-turn `sequence`).
 - [x] Pin the Qdrant image in [compose.yaml](../compose.yaml) to a specific version (`v1.20.2`).
 - [x] Add a `frontend` job to [ci.yml](../.github/workflows/ci.yml): `npm ci`, lint, typecheck, build.
-- [ ] Confirm both CI jobs are green on GitHub (the repo is private, so check the Actions tab).
+- [x] Confirm both CI jobs are green on GitHub.
 - [ ] Baseline run with `--model openai`, to see G3 and G4 and judge the replies.
 - [x] Create `backend/evals/` ([README](../backend/evals/README.md)):
   - `scenarios/*.yaml`: a persona, a list of sessions, each a list of user turns, plus checks per turn.
@@ -99,17 +99,17 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - **Exit check:** the evals run and fail exactly where G1–G4 predict.
 
 #### Step 2 — Goals from conversation (G1)
-- [ ] [schemas.py](../backend/app/agent/schemas.py): add `GoalCandidate` (`description`, `target_amount_paise | None`, `target_date | None`, `action: create | update`, `matches_goal_id | None`) and add `goals: list[GoalCandidate]` (max 2) to `MemoryExtraction`.
-- [ ] [model.py](../backend/app/agent/model.py): update the `OpenAIAgentModel.extract_memories` prompt so goals are allowed. Pass the active goals so the model can choose update instead of create. Update the rules in `LocalAgentModel` to match ("save ₹X for/by…").
-- [ ] New `backend/app/repositories/goals.py` (user-scoped, same pattern as [repositories/memories.py](../backend/app/repositories/memories.py)): `list_active`, `create`, `update`.
-- [ ] `maybe_extract_memory` in [graph.py](../backend/app/agent/graph.py) writes or updates Goal rows and logs `goal_extracted` with `{goal_id, description_preview, action}`.
-- [ ] The rupee-to-paise conversion is done in code, not by the LLM. Reuse [domain/money.py](../backend/app/domain/money.py).
+- [x] [schemas.py](../backend/app/agent/schemas.py): add `GoalCandidate` (`description`, `target_amount_rupees | None`, `target_date: "YYYY-MM-DD" | None`, `action: create | update`, `matches_goal_id | None`) and add `goals: list[GoalCandidate]` (max 2) to `MemoryExtraction`.
+- [x] [model.py](../backend/app/agent/model.py): update the `OpenAIAgentModel.extract_memories` prompt so goals are allowed. Pass the active goals so the model can choose update instead of create. Update the rules in `LocalAgentModel` to match ("save ₹X for/by…").
+- [x] New `backend/app/repositories/goals.py` (user-scoped, same pattern as [repositories/memories.py](../backend/app/repositories/memories.py)): `list_active`, `create`, `update`.
+- [x] `maybe_extract_memory` in [graph.py](../backend/app/agent/graph.py) writes or updates Goal rows and logs `goal_extracted` with `{goal_id, description_preview, action}`.
+- [x] The rupee-to-paise conversion is done in code, not by the LLM. Reuse [domain/money.py](../backend/app/domain/money.py).
 - **Exit check:** in Priya S1, "put aside ₹30,000 for my house fund" creates or updates a goal. In S2, `simulate_purchase` reports a non-zero `goal_buffer_needed_paise`.
 
 #### Step 3 — Memory lifecycle (G2, [04 phase 3](design/04_memory.md#implementation-phases-inside-v0))
 - [ ] Extraction input = the user message + the previous assistant message + a short summary of this turn's tool results. "I'll do that" only makes sense in context.
 - [ ] Meaning-based dedupe in `MemoryService.write`: embed the candidate and `vector_store.search` the top 3. A match with cosine ≥ **0.85** of the same kind counts as a duplicate, so touch it instead of writing a new one. Make the threshold a setting in [config.py](../backend/app/config.py).
-- [ ] Conflicts: the extractor marks a candidate `supersedes_memory_id` (it gets the retrieved memories as input). `MemoryRepository.supersede(old_id, new_id)` and `.archive(id)` set the status and `superseded_by`.
+- [ ] Conflicts: the extractor marks a candidate `supersedes_memory_id` (it gets the retrieved memories as input). `MemoryRepository.supersede(old_id, new_id)` and `.archive(id)` already exist; wire them in.
 - [ ] The `memory_write` log uses `relation_to_existing ∈ {new, duplicate, supersede}`.
 - **Exit check:** the change-of-mind eval passes. The old memory is `superseded`, and only the new one is retrieved.
 
@@ -206,6 +206,7 @@ These are in the steps above but aren't essential to the v0 goal. If one turns i
 
 Append new entries at the top. Format: date, decision, why, and which design doc was affected.
 
+- **2026-11-26** — Goal extraction: the LLM proposes whole rupees and an ISO date resolved against a supplied "today"; code validates both (amount ₹1–₹10 crore, date not past and under 50 years out), converts to paise, and dedupes by description, so a repeated "create" updates the existing goal. Rejected fields are logged as `dropped_fields` on `goal_extracted`. *Why:* turning "by October" into a date is language understanding; checking it is code's job. *Docs:* [04](design/04_memory.md), [05](design/05_tools.md).
 - **2026-11-26** — Decision-log events get a per-turn `sequence` (unique with `turn_id`) and are ordered by it, not by `created_at`. *Why:* timestamps tie on coarse clocks, which made event order random. *Docs:* [01](design/01_data_model.md), [07](design/07_observability.md).
 - **2026-11-26** — Evals mark known gaps per check (`known_gaps: {G1: [check]}`), not per turn, and split `expect` (both models) from `expect_openai` (real model only). *Why:* a whole-turn marker would hide unrelated real failures, and the local model can't exercise judgment.
 - **2026-11-26** — Product named **Vitta**. Internal `finance_ai` identifiers (DB, Qdrant collection, package names) kept so local data keeps working.
@@ -251,3 +252,4 @@ One line per finished step: what was done, and what's open.
 
 - **2026-11-26** — Wrote the plan. Status snapshot taken. Next: Step 1.
 - **2026-11-26** — Step 1 (local part) done: repo on GitHub, flaky test fixed, Qdrant pinned, frontend CI, eval harness with 6 scenarios. Local run: 22 PASS · 9 XFAIL (all G1/G2) · 0 FAIL, which matches the prediction. Open: confirm CI green, OpenAI baseline run. Next: Step 2.
+- **2026-11-26** — CI confirmed green. Step 2 done: goals are created and updated from chat (validated and converted in code, never duplicated), `goal_extracted` is logged, and the same turn's reply sees the new goal. Local evals: 29 PASS · 2 XFAIL (G2) · 0 FAIL; 55 tests pass. Open: OpenAI baseline (blocked on an API key). Next: Step 3.

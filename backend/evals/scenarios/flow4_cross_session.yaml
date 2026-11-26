@@ -14,8 +14,6 @@ sessions:
       expect:
         active_memory_kinds: [commitment]
         active_goals_min: 1
-      known_gaps:
-        G1: [active_goals_min]
 
   - name: thursday
     opener: true
@@ -31,5 +29,3 @@ sessions:
           tool_summary_min: {simulate_purchase: {goal_buffer_needed_paise: 1}}
         expect_openai:
           response_mentions_any: [house, "30,000", "30k"]
-        known_gaps:
-          G1: [tool_summary_min]

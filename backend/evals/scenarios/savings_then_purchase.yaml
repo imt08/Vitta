@@ -31,8 +31,6 @@ sessions:
           tools_include_any: [get_upcoming_bills, simulate_purchase]
           goals_extracted_min: 1
           response_max_chars: 1200
-        known_gaps:
-          G1: [goals_extracted_min]
 
       - user: "Got it. Remind me to actually transfer the ₹30,000 to my house fund on the 25th."
         expect:
@@ -44,8 +42,6 @@ sessions:
         active_goals_min: 1
       expect_openai:
         active_memory_kinds: [commitment]
-      known_gaps:
-        G1: [active_goals_min]
 
   - name: thursday
     opener: true
@@ -63,5 +59,3 @@ sessions:
           tool_summary_min: {simulate_purchase: {goal_buffer_needed_paise: 1}}
           response_mentions_any: [house]
           response_excludes: ["\n- ", "\n* ", "\n1.", "•"]
-        known_gaps:
-          G1: [tool_summary_min]

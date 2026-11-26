@@ -3,12 +3,15 @@ import json
 import math
 import re
 from collections.abc import Sequence
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Protocol, cast
 
 from openai import AsyncOpenAI
 
 from app.agent.schemas import (
+    GoalAction,
+    GoalCandidate,
     IntentDecision,
     IntentKind,
     MemoryCandidate,
@@ -34,7 +37,12 @@ class AgentModel(Protocol):
         tool_schemas: Sequence[dict[str, Any]],
     ) -> ModelResult[ToolPlan]: ...
 
-    async def extract_memories(self, message: str) -> ModelResult[MemoryExtraction]: ...
+    async def extract_memories(
+        self,
+        message: str,
+        active_goals: Sequence[dict[str, object]],
+        today: date,
+    ) -> ModelResult[MemoryExtraction]: ...
 
     async def synthesize(
         self,
@@ -109,12 +117,28 @@ class OpenAIAgentModel:
         result = await self._parse(self.heavy_model, prompt, ToolPlan)
         return cast(ModelResult[ToolPlan], result)
 
-    async def extract_memories(self, message: str) -> ModelResult[MemoryExtraction]:
+    async def extract_memories(
+        self,
+        message: str,
+        active_goals: Sequence[dict[str, object]],
+        today: date,
+    ) -> ModelResult[MemoryExtraction]:
         prompt = (
-            "Extract only durable user-stated commitments, preferences, acknowledged patterns, "
-            "or important life context. Do not store questions, computed financial facts, "
-            "raw chat, or goals with a target amount/date. Be conservative; returning no "
-            "candidates is good.\n\n"
+            "From the user's message, extract two things. Be conservative: returning nothing "
+            "is good.\n\n"
+            "1. `candidates`: durable user-stated commitments, preferences, acknowledged "
+            "patterns, or important life context. Never store questions, computed financial "
+            "facts (balances, totals), or raw chat.\n"
+            "2. `goals`: savings goals the user states, meaning money they intend to build up "
+            "or set aside for something (a trip, a house fund, an emergency fund). Give "
+            '`target_amount_rupees` in whole rupees ("2 lakh" = 200000, "30k" = 30000) and '
+            "`target_date` as YYYY-MM-DD resolved against today; use null for anything not "
+            "stated. If it refers to one of the existing goals below, use action `update` "
+            "with its id; otherwise `create`. A one-off purchase question is not a goal.\n\n"
+            'A planned action with a date ("transfer ₹30,000 on the 25th") is a commitment, '
+            "and also a goal update if it moves money toward an existing goal.\n\n"
+            f"Today: {today.isoformat()}\n"
+            f"Existing active goals: {json.dumps(list(active_goals), default=str)}\n"
             f"Message: {message}"
         )
         result = await self._parse(self.fast_model, prompt, MemoryExtraction)
@@ -160,6 +184,87 @@ def _extract_amount_paise(message: str) -> int | None:
     amount, suffix = matches[-1]
     multiplier = 1000 if suffix == "k" else 100000 if suffix in {"lakh", "lac"} else 1
     return round(float(amount) * multiplier * 100)
+
+
+_MONTHS = {
+    name: index
+    for index, names in enumerate(
+        [
+            ("jan", "january"),
+            ("feb", "february"),
+            ("mar", "march"),
+            ("apr", "april"),
+            ("may",),
+            ("jun", "june"),
+            ("jul", "july"),
+            ("aug", "august"),
+            ("sep", "sept", "september"),
+            ("oct", "october"),
+            ("nov", "november"),
+            ("dec", "december"),
+        ],
+        start=1,
+    )
+    for name in names
+}
+_GOAL_PATTERN = re.compile(
+    r"(?:sav(?:e|ing)|put(?:ting)?(?:\s+aside)?|set(?:ting)?\s+aside|transfer(?:ring)?)\s+"
+    r"(?:the\s+|a\s+|about\s+)?"
+    r"(?P<amount>(?:₹|rs\.?\s*)?\d[\d,]*(?:\.\d+)?\s*(?:k|lakh|lac)?)\s+"
+    r"(?:for|into|towards|to)\s+(?:my\s+|a\s+|an\s+|the\s+|our\s+)?"
+    r"(?P<what>[a-z][a-z ]*?)"
+    r"(?=\s+(?:by|on|this|next|before|in)\b|\s*[,.!?—-]|\s+and\b|$)"
+)
+
+
+def _last_day_of_month(year: int, month: int) -> date:
+    first_of_next = date(year + month // 12, month % 12 + 1, 1)
+    return first_of_next - timedelta(days=1)
+
+
+def _local_goal_date(text: str, today: date) -> date | None:
+    """Deterministic date phrases: 'by October 2027', 'by March', 'this month', 'on the 25th'."""
+    month_names = "|".join(sorted(_MONTHS, key=len, reverse=True))
+    by_month = re.search(rf"\bby\s+({month_names})\b(?:\s+(\d{{4}}))?", text)
+    if by_month:
+        month = _MONTHS[by_month.group(1)]
+        year = int(by_month.group(2)) if by_month.group(2) else today.year
+        if not by_month.group(2) and month < today.month:
+            year += 1
+        return _last_day_of_month(year, month)
+    if re.search(r"\bthis month\b", text):
+        return _last_day_of_month(today.year, today.month)
+    day_match = re.search(r"\bon the (\d{1,2})(?:st|nd|rd|th)?\b", text)
+    if day_match and 1 <= int(day_match.group(1)) <= 28:
+        day = int(day_match.group(1))
+        if day >= today.day:
+            return date(today.year, today.month, day)
+        return date(today.year + today.month // 12, today.month % 12 + 1, day)
+    return None
+
+
+def _local_goal(
+    text: str, active_goals: Sequence[dict[str, object]], today: date
+) -> GoalCandidate | None:
+    """Rule-based goal detection: 'save/put aside/transfer ₹X for/into/to <thing> [by <date>]'."""
+    lowered = text.lower()
+    match = _GOAL_PATTERN.search(lowered)
+    if match is None:
+        return None
+    paise = _extract_amount_paise(match.group("amount"))
+    description = match.group("what").strip()
+    target = _local_goal_date(lowered[match.end() :], today)
+    existing = next(
+        (goal for goal in active_goals if str(goal.get("description", "")).lower() == description),
+        None,
+    )
+    return GoalCandidate(
+        description=description,
+        target_amount_rupees=paise // 100 if paise else None,
+        target_date=target.isoformat() if target else None,
+        action=GoalAction.UPDATE if existing else GoalAction.CREATE,
+        matches_goal_id=str(existing["id"]) if existing else None,
+    )
 
 
 def _format_inr(paise: int) -> str:
@@ -215,7 +320,12 @@ class LocalAgentModel:
             calls.append(PlannedToolCall(name="get_upcoming_bills"))
         return ModelResult(ToolPlan(calls=calls))
 
-    async def extract_memories(self, message: str) -> ModelResult[MemoryExtraction]:
+    async def extract_memories(
+        self,
+        message: str,
+        active_goals: Sequence[dict[str, object]],
+        today: date,
+    ) -> ModelResult[MemoryExtraction]:
         text = message.strip()
         lowered = text.lower()
         candidate: MemoryCandidate | None = None
@@ -229,7 +339,13 @@ class LocalAgentModel:
             candidate = MemoryCandidate(kind=MemoryKind.PATTERN, content=text, confidence=0.8)
         elif "remember that" in lowered:
             candidate = MemoryCandidate(kind=MemoryKind.CONTEXT, content=text, confidence=0.85)
-        return ModelResult(MemoryExtraction(candidates=[candidate] if candidate else []))
+        goal = _local_goal(text, active_goals, today)
+        return ModelResult(
+            MemoryExtraction(
+                candidates=[candidate] if candidate else [],
+                goals=[goal] if goal else [],
+            )
+        )
 
     async def synthesize(
         self,

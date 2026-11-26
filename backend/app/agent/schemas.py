@@ -41,8 +41,30 @@ class MemoryCandidate(AgentSchema):
     confidence: float = Field(ge=0, le=1)
 
 
+class GoalAction(StrEnum):
+    CREATE = "create"
+    UPDATE = "update"
+
+
+class GoalCandidate(AgentSchema):
+    """A savings goal the user stated. Amounts and dates are validated and converted in code."""
+
+    description: str = Field(min_length=2, max_length=200)
+    target_amount_rupees: int | None = Field(
+        description="Whole rupees, e.g. 200000 for '2 lakh'. Null if no amount was stated."
+    )
+    target_date: str | None = Field(
+        description="YYYY-MM-DD, resolved against today's date. Null if no date was stated."
+    )
+    action: GoalAction
+    matches_goal_id: str | None = Field(
+        description="ID of the existing active goal this updates. Null when creating."
+    )
+
+
 class MemoryExtraction(AgentSchema):
     candidates: list[MemoryCandidate] = Field(default_factory=list, max_length=3)
+    goals: list[GoalCandidate] = Field(default_factory=list, max_length=2)
 
 
 @dataclass(frozen=True)
