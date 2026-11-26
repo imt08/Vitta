@@ -222,6 +222,7 @@ Append new entries at the top. Format: date, decision, why, and which design doc
 
 The real-data milestone, in order ([product.md § What v0.5 ships](product.md#what-v05-ships)).
 
+0. **Before any real data: turn off OpenAI data sharing** for the Vitta project (Settings → Data controls → Sharing), or move real-data traffic to a separate project with sharing off. *Why:* v0 uses the free daily tokens offered for sharing data, and OpenAI uses shared traffic for training. That is fine for mock data, never for real bank statements.
 1. **HDFC Excel spike → Phase A.** Parse one real statement locally, then map it to the canonical `Transaction` schema, add an upload endpoint, store it, and have the agent query it. The hard rule: never show a confidently wrong number.
 2. **Categorization pipeline.** Turn on `TransactionCategoryCache`: normalize the description, look it up in the cache, fall back to the LLM, then write the result to the cache ([05](design/05_tools.md#transaction-categorization)). Normalize cache keys so personal UPI descriptions are never shared globally.
 3. **Phase B.** Parsers for ICICI, SBI, Axis and Kotak, all mapping to the same schema. Agent code stays unchanged.
