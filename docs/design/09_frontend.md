@@ -76,7 +76,7 @@ The single most important screen. Keeping it minimal and unmistakably chat-shape
 
 ```
 +------------------------------------------+
-|  [Logo]  Finance AI         [user menu]  |
+|  [Logo]  Vitta              [user menu]  |
 +------------------------------------------+
 |                                          |
 |   [assistant]  Hi — I've taken a quick   |

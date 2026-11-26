@@ -1,7 +1,7 @@
 [project]
 name = "finance-ai-backend"
 version = "0.1.0"
-description = "Backend for the Finance AI companion"
+description = "Backend for Vitta, the AI finance companion"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.16,<2",

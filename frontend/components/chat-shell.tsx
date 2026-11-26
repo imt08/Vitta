@@ -13,7 +13,7 @@ import {
   sendTurn,
 } from "@/lib/api";
 
-const STORAGE_KEY = "niva.conversation-id";
+const STORAGE_KEY = "vitta.conversation-id";
 
 function formatTime(value: string) {
   return new Intl.DateTimeFormat("en-IN", {
@@ -146,9 +146,9 @@ export function ChatShell() {
   return (
     <main className="app-shell">
       <header className="app-header">
-        <Link href="/" className="app-brand" aria-label="Niva home">
-          <span className="brand-mark small" aria-hidden="true">N</span>
-          <span>Niva</span>
+        <Link href="/" className="app-brand" aria-label="Vitta home">
+          <span className="brand-mark small" aria-hidden="true">V</span>
+          <span>Vitta</span>
         </Link>
         <div className="header-status">
           <span className="status-dot" /> Demo finances
@@ -190,11 +190,11 @@ export function ChatShell() {
             {messages.map((message) => (
               <article className={`message ${message.role}`} key={message.id}>
                 {message.role === "assistant" ? (
-                  <div className="assistant-avatar" aria-hidden="true">N</div>
+                  <div className="assistant-avatar" aria-hidden="true">V</div>
                 ) : null}
                 <div className="message-content">
                   <div className="message-meta">
-                    {message.role === "assistant" ? "Niva" : "You"}
+                    {message.role === "assistant" ? "Vitta" : "You"}
                     <time dateTime={message.created_at}>{formatTime(message.created_at)}</time>
                   </div>
                   <p>{message.content}</p>
@@ -204,10 +204,10 @@ export function ChatShell() {
 
             {thinking ? (
               <article className="message assistant thinking-message">
-                <div className="assistant-avatar" aria-hidden="true">N</div>
+                <div className="assistant-avatar" aria-hidden="true">V</div>
                 <div className="message-content">
-                  <div className="message-meta">Niva</div>
-                  <span className="thinking-dots" aria-label="Niva is thinking"><i /><i /><i /></span>
+                  <div className="message-meta">Vitta</div>
+                  <span className="thinking-dots" aria-label="Vitta is thinking"><i /><i /><i /></span>
                 </div>
               </article>
             ) : null}
@@ -218,7 +218,7 @@ export function ChatShell() {
             {error ? <div className="error-banner" role="alert">{error}</div> : null}
             <form className="composer" onSubmit={submit}>
               <textarea
-                aria-label="Message Niva"
+                aria-label="Message Vitta"
                 placeholder="What’s on your mind?"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
@@ -240,7 +240,7 @@ export function ChatShell() {
             <div className="inspector-heading">
               <div>
                 <p className="eyebrow">Decision trace</p>
-                <h2>How Niva answered</h2>
+                <h2>How Vitta answered</h2>
               </div>
               <button type="button" onClick={() => setInspectorOpen(false)} aria-label="Close inspector">×</button>
             </div>

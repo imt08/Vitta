@@ -1,4 +1,4 @@
-# Finance AI backend
+# Vitta backend
 
 FastAPI, async SQLAlchemy, Alembic, PostgreSQL, and Qdrant foundation for the v0 system.
 

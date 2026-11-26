@@ -1,4 +1,4 @@
-# Implementation Plan
+# Vitta — Implementation Plan
 
 *Last updated: 2026-11-26*
 

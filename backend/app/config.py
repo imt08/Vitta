@@ -11,7 +11,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "Finance AI API"
+    app_name: str = "Vitta API"
     env: str = "development"
     log_level: str = "INFO"
     database_url: str = "postgresql+asyncpg://finance_ai:finance_ai@localhost:5432/finance_ai"

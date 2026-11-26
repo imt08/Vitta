@@ -1,4 +1,4 @@
-# Niva frontend
+# Vitta frontend
 
 Next.js App Router UI for the local finance companion.
 

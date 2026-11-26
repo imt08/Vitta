@@ -1,1 +1,1 @@
-"""Finance AI backend package."""
+"""Vitta backend package."""

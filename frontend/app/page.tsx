@@ -5,15 +5,15 @@ export default function Home() {
     <main className="landing-shell">
       <nav className="landing-nav">
         <div className="brand-mark" aria-hidden="true">
-          N
+          V
         </div>
-        <span className="brand-name">Niva</span>
+        <span className="brand-name">Vitta</span>
       </nav>
       <section className="hero">
         <p className="eyebrow">A calmer relationship with money</p>
         <h1>Know where you stand,<br />without the spreadsheet anxiety.</h1>
         <p className="hero-copy">
-          Niva looks across your financial life, finds the patterns worth noticing, and helps you
+          Vitta looks across your financial life, finds the patterns worth noticing, and helps you
           make the next decision with a little more confidence.
         </p>
         <Link className="primary-link" href="/chat">

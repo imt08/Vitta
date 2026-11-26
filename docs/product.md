@@ -8,7 +8,7 @@ This document is the source of truth for what this project is, who it's for, and
 
 ## What this is
 
-An AI finance companion for Indian professionals who are avoidant about managing their money.
+**Vitta** (वित्त, Sanskrit/Hindi for *finance, wealth*) — an AI finance companion for Indian professionals who are avoidant about managing their money.
 
 This is a real product attempt — not a portfolio exercise, not a demo. The goal is to build something useful that real people would use, with the option to keep building it, open-source it, or grow it further. Portfolio and interview value are byproducts of having built something real.
 

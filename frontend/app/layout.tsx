@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Niva — your financial companion",
+  title: "Vitta — your financial companion",
   description: "A calm, honest way to understand your money.",
 };
 
