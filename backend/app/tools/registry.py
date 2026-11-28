@@ -10,8 +10,8 @@ from app.tools.finance import (
     get_balance,
     get_goals,
     get_transactions,
-    get_upcoming_bills,
     simulate_purchase,
+    upcoming_bills_report,
 )
 from app.tools.schemas import (
     AnalyzeSpendingInput,
@@ -58,9 +58,9 @@ FINANCE_TOOLS = {
         ),
         ToolDefinition(
             "get_upcoming_bills",
-            "Get expected bills in a future day horizon.",
+            "Get expected bills in a future day horizon, with their total.",
             UpcomingBillsInput,
-            get_upcoming_bills,
+            upcoming_bills_report,
         ),
         ToolDefinition(
             "get_goals", "Get structured user goals by status.", GetGoalsInput, get_goals

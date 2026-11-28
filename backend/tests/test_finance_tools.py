@@ -16,6 +16,7 @@ from app.tools.finance import (
     get_transactions,
     get_upcoming_bills,
     simulate_purchase,
+    upcoming_bills_report,
 )
 from app.tools.registry import FINANCE_TOOLS
 from app.tools.schemas import (
@@ -208,3 +209,13 @@ def test_tool_registry_exposes_strict_input_schemas() -> None:
 
     with pytest.raises(ValidationError):
         GetTransactionsInput(limit=501)
+
+
+async def test_agent_facing_bills_tool_includes_a_code_computed_total(seeded_session) -> None:
+    session, user, _, _ = seeded_session
+    query = UpcomingBillsInput(horizon_days=30)
+    bills = await get_upcoming_bills(user.id, query, session, as_of=AS_OF)
+    report = await upcoming_bills_report(user.id, query, session, as_of=AS_OF)
+    assert report.bills == bills
+    assert report.total_paise == sum(bill.amount_paise for bill in bills) > 0
+    assert FINANCE_TOOLS["get_upcoming_bills"].handler is upcoming_bills_report

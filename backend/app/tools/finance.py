@@ -37,6 +37,7 @@ from app.tools.schemas import (
     TransactionOrder,
     TransactionView,
     UpcomingBillsInput,
+    UpcomingBillsReport,
     WeekdayVsWeekendSpike,
 )
 
@@ -195,6 +196,22 @@ async def get_upcoming_bills(
         )
         for row in rows
     ]
+
+
+async def upcoming_bills_report(
+    user_id: uuid.UUID,
+    query: UpcomingBillsInput,
+    session: AsyncSession,
+    *,
+    as_of: date | None = None,
+) -> UpcomingBillsReport:
+    """The agent-facing bills tool: the bills plus a code-computed total."""
+    bills = await get_upcoming_bills(user_id, query, session, as_of=as_of)
+    return UpcomingBillsReport(
+        horizon_days=query.horizon_days,
+        bills=bills,
+        total_paise=sum(bill.amount_paise for bill in bills),
+    )
 
 
 async def get_goals(

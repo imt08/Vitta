@@ -68,6 +68,14 @@ class BillView(ToolModel):
     frequency: str
 
 
+class UpcomingBillsReport(ToolModel):
+    """What the agent gets: the bills plus their total, summed in code so the model never adds."""
+
+    horizon_days: int
+    bills: list[BillView]
+    total_paise: int
+
+
 class GetGoalsInput(ToolModel):
     status: Literal["active", "completed", "abandoned"] = "active"
 
