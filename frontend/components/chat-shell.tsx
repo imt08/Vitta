@@ -3,15 +3,8 @@
 import Link from "next/link";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 
-import {
-  createConversation,
-  DecisionEvent,
-  getConversation,
-  getDecisionLog,
-  listConversations,
-  Message,
-  sendTurn,
-} from "@/lib/api";
+import { Inspector } from "@/components/inspector";
+import { createConversation, getConversation, listConversations, Message, sendTurn } from "@/lib/api";
 
 const STORAGE_KEY = "vitta.conversation-id";
 
@@ -22,10 +15,6 @@ function formatTime(value: string) {
   }).format(new Date(value));
 }
 
-function eventLabel(kind: string) {
-  return kind.replaceAll("_", " ");
-}
-
 export function ChatShell() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -34,8 +23,7 @@ export function ChatShell() {
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [events, setEvents] = useState<DecisionEvent[]>([]);
-  const [loadingEvents, setLoadingEvents] = useState(false);
+  const [latestTurnId, setLatestTurnId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -121,12 +109,7 @@ export function ChatShell() {
         result.user_message,
         result.assistant_message,
       ]);
-      setLoadingEvents(true);
-      try {
-        setEvents(await getDecisionLog(result.turn_id));
-      } finally {
-        setLoadingEvents(false);
-      }
+      setLatestTurnId(result.turn_id);
     } catch (caught) {
       setMessages((current) => current.filter((message) => message.id !== optimistic.id));
       setDraft(content);
@@ -236,39 +219,11 @@ export function ChatShell() {
         </section>
 
         {inspectorOpen ? (
-          <aside className="inspector-panel" aria-label="Decision log inspector">
-            <div className="inspector-heading">
-              <div>
-                <p className="eyebrow">Decision trace</p>
-                <h2>How Vitta answered</h2>
-              </div>
-              <button type="button" onClick={() => setInspectorOpen(false)} aria-label="Close inspector">×</button>
-            </div>
-            <p className="inspector-copy">
-              Structured actions and evidence from the latest turn. Private reasoning is never shown.
-            </p>
-            {loadingEvents ? <p className="trace-placeholder">Loading trace…</p> : null}
-            {!loadingEvents && events.length === 0 ? (
-              <p className="trace-placeholder">Send a message to see its decision trace.</p>
-            ) : null}
-            <ol className="event-list">
-              {events.map((event, index) => (
-                <li key={event.id}>
-                  <div className="event-rail">
-                    <span>{index + 1}</span>
-                  </div>
-                  <details className={`event-card event-${event.event_kind}`}>
-                    <summary>
-                      <span>{eventLabel(event.event_kind)}</span>
-                      {event.duration_ms !== null ? <time>{event.duration_ms} ms</time> : null}
-                    </summary>
-                    <p className="event-node">{event.node}</p>
-                    <pre>{JSON.stringify(event.payload, null, 2)}</pre>
-                  </details>
-                </li>
-              ))}
-            </ol>
-          </aside>
+          <Inspector
+            conversationId={conversationId}
+            latestTurnId={latestTurnId}
+            onClose={() => setInspectorOpen(false)}
+          />
         ) : null}
       </div>
     </main>

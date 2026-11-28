@@ -84,3 +84,22 @@ export async function getDecisionLog(turnId: string): Promise<DecisionEvent[]> {
   );
   return response.events;
 }
+
+export type TurnGroup = {
+  turn_id: string;
+  started_at: string;
+  status: "pending" | "running" | "completed" | "failed";
+  cold_start: boolean;
+  message_preview: string | null;
+  response_preview: string | null;
+  duration_ms: number | null;
+  total_tokens: number;
+  has_errors: boolean;
+  warnings: string[];
+};
+
+export async function listTurnGroups(conversationId: string, limit = 20): Promise<TurnGroup[]> {
+  const params = new URLSearchParams({ conversation_id: conversationId, limit: String(limit) });
+  const response = await request<{ groups: TurnGroup[] }>(`/decision-logs?${params}`);
+  return response.groups;
+}

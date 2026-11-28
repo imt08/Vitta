@@ -103,6 +103,12 @@ Returns all decision-log rows for a single turn.
 Returns log group summaries for a conversation (turn-by-turn).
 
 - **Response:** `{ groups: [{turn_id, message_preview, response_preview, duration_ms, total_tokens, has_errors}] }`
+- *As built (Step 7):*
+  - Groups come newest first. `limit` defaults to 20, maximum 100. An unknown conversation returns 404 `conversation_not_found`.
+  - Each group also has `started_at`, `status`, `cold_start` and `warnings`. Warnings are `ungrounded_amounts`, `tool_limit_reached` or `markdown_removed`: worth a look, but not errors.
+  - `has_errors` is true when the turn failed or any event carries an `error`, such as a tool error.
+  - Previews are 120 characters with whitespace collapsed. Duration and tokens come from the `turn_end` event.
+  - The response is built in three queries, whatever the limit ([inspector.py](../../backend/app/services/inspector.py)).
 
 ---
 

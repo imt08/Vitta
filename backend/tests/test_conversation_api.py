@@ -62,6 +62,31 @@ async def test_conversation_api_runs_turn_and_exposes_decision_log() -> None:
             assert logs.status_code == 200
             assert logs.json()["events"][-1]["event_kind"] == "turn_end"
 
+            listed = await client.get(
+                "/v1/decision-logs", params={"conversation_id": conversation_id}
+            )
+            assert listed.status_code == 200
+            groups = listed.json()["groups"]
+            # Newest first: the affordability turn, then the cold-start opener.
+            assert [g["cold_start"] for g in groups] == [False, True]
+            latest = groups[0]
+            assert latest["turn_id"] == turn.json()["turn_id"]
+            assert latest["message_preview"] == "Can I afford ₹25,000?"
+            assert latest["response_preview"]
+            assert latest["status"] == "completed"
+            assert latest["has_errors"] is False
+            assert latest["duration_ms"] is not None
+            assert groups[1]["message_preview"] is None
+
+            limited = await client.get(
+                "/v1/decision-logs", params={"conversation_id": conversation_id, "limit": 1}
+            )
+            assert len(limited.json()["groups"]) == 1
+            missing = await client.get(
+                "/v1/decision-logs", params={"conversation_id": str(uuid.uuid4())}
+            )
+            assert missing.status_code == 404
+
 
 async def test_unknown_development_user_gets_standard_error_envelope() -> None:
     settings = Settings(
@@ -125,7 +150,15 @@ async def test_turn_failures_become_honest_api_errors(
                 headers={"Idempotency-Key": str(uuid.uuid4())},
                 json={"content": "Can I afford ₹500?"},
             )
+            listed = await client.get(
+                "/v1/decision-logs",
+                params={"conversation_id": created.json()["conversation_id"]},
+            )
 
     assert response.status_code == status
     assert response.json()["error"]["code"] == code
     assert "try again" in response.json()["error"]["message"].lower()
+    failed = listed.json()["groups"][0]
+    assert failed["status"] == "failed"
+    assert failed["has_errors"] is True
+    assert failed["response_preview"] is None

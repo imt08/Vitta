@@ -19,6 +19,7 @@ from app.services.conversations import (
     TurnConflictError,
     TurnTimeoutError,
 )
+from app.services.inspector import turn_summaries
 
 router = APIRouter(tags=["conversations"])
 
@@ -91,6 +92,23 @@ class DecisionLogEvent(APIModel):
 class DecisionLogResponse(APIModel):
     turn_id: uuid.UUID
     events: list[DecisionLogEvent]
+
+
+class DecisionLogGroup(APIModel):
+    turn_id: uuid.UUID
+    started_at: datetime
+    status: str
+    cold_start: bool
+    message_preview: str | None
+    response_preview: str | None
+    duration_ms: int | None
+    total_tokens: int
+    has_errors: bool
+    warnings: list[str]
+
+
+class DecisionLogGroupsResponse(APIModel):
+    groups: list[DecisionLogGroup]
 
 
 def _service(request: Request, session: AsyncSession, user: User) -> ConversationService:
@@ -193,6 +211,24 @@ async def create_turn(
         assistant_message=MessageResponse.from_row(result.assistant_message),
         turn_id=result.turn.id,
         replayed=result.replayed,
+    )
+
+
+@router.get("/decision-logs", response_model=DecisionLogGroupsResponse)
+async def list_decision_log_groups(
+    conversation_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> DecisionLogGroupsResponse:
+    """One summary per turn, newest first, for the inspector's turn list."""
+    if await ConversationRepository(session, user.id).get(conversation_id) is None:
+        raise APIError(404, "conversation_not_found", "Conversation not found.")
+    summaries = await turn_summaries(session, user.id, conversation_id, limit)
+    return DecisionLogGroupsResponse(
+        groups=[
+            DecisionLogGroup.model_validate(summary, from_attributes=True) for summary in summaries
+        ]
     )
 
 
