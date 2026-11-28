@@ -92,6 +92,18 @@ The frontend disables the input box during the request; backend rejects double-s
 
 ### Decision logs (dev inspector)
 
+#### `POST /conversations/{conversation_id}/turn/stream` *(added after Step 8)*
+The same turn as `POST .../turn`, with the same body and `Idempotency-Key`, sent as server-sent events.
+
+- **Events:**
+  - `status {text}`: what Vitta is doing.
+  - `delta {text}`: reply text as it's written.
+  - `chart {chart}`.
+  - Then exactly one of `done` (the same shape as `TurnResponse`) or `error {code, message, status}`, using the same codes as the non-streaming endpoint.
+- **An unknown conversation is a plain 404 before the stream starts.**
+- **A disconnect doesn't stop the turn.** The turn runs in its own task and database session, so if the client goes away it still finishes and is saved. A replay by key returns `done` straight away.
+- **Charts:** assistant messages may carry `metadata.chart` `{chart_id, kind: bars|flow|comparison, title, unit: inr|multiplier, series, rows: [{label, values, role, highlight}], caption}`. Amounts are paise.
+
 #### `GET /decision-logs/{turn_id}`
 Returns all decision-log rows for a single turn.
 

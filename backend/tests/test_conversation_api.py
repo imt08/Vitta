@@ -49,6 +49,9 @@ async def test_conversation_api_runs_turn_and_exposes_decision_log() -> None:
             assert turn.status_code == 200
             assert turn.json()["replayed"] is False
             assert "comfortable" in turn.json()["assistant_message"]["content"].lower()
+            chart = turn.json()["assistant_message"]["metadata"]["chart"]
+            assert chart["kind"] == "flow"
+            assert chart["rows"][-1]["role"] == "result"
 
             replay = await client.post(
                 f"/v1/conversations/{conversation_id}/turn",

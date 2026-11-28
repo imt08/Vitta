@@ -202,6 +202,24 @@ Three failure modes the agent must handle gracefully:
 
 ---
 
+## Charts and streaming (as built, after Step 8)
+
+**Charts** ([charts.py](../../backend/app/agent/charts.py)):
+- **Built in code.** Candidates come from the turn's successful tool results:
+  - spending by category and the weekend-vs-weekday pattern (`analyze_spending`);
+  - a two-period comparison (`compare_periods`);
+  - a step-by-step flow of balance, bills, goals, the purchase and what's left (`simulate_purchase`, which now also returns `purchase_amount_paise` and `available_after_card_balances_paise`);
+  - the savings-room flow (`estimate_savings_room`).
+- **Every number comes from the tool result the reply quotes.** Flows add up exactly; tests check this on seeded data.
+- **The model only judges.** The fast model (`choose_chart`, `CHART_RULES`) picks one candidate or none. Most replies get none: one-figure questions, reminders, goal updates. The opener never gets a chart.
+- **It runs alongside the reply.** The choice starts as soon as the tools finish, in parallel with memory extraction and the reply, so it adds no wait. A failed choice means no chart, never a failed turn.
+- **Logged and saved.** The `chart_selected` event records candidates, the choice and the reason. The chart is stored in the assistant message's `metadata.chart`.
+
+**Streaming** ([streaming.py](../../backend/app/agent/streaming.py)):
+- **The listener is optional.** `AgentGraphRunner.run(..., on_event)` emits `status` events (plain words per tool), `delta` reply text and `chart`.
+- **One code path.** `OpenAIAgentModel.synthesize` always uses the Responses streaming API, so evals exercise the path the app uses.
+- **Streamed text matches the saved reply.** `StreamCleaner` applies the same clean-up as the saved reply (markdown stripped, ISO dates made readable), holding back any tail that could still become markup or a date.
+
 ## Open questions
 
 - **Should `parse_intent` and `plan_tools` be one node or two?** Could be merged — a single LLM call could produce both. Keeping them separate for v0 because it makes the decision log clearer ("here's what we thought the user wanted; here's what tools we picked"). Trigger to revisit: latency complaints.

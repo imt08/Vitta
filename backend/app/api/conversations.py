@@ -1,11 +1,17 @@
+import asyncio
+import json
+import logging
 import uuid
+from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.streaming import StreamEvent
 from app.api.dependencies import get_current_user, get_db_session, require_dev
 from app.api.errors import APIError
 from app.db.models import Message, User
@@ -17,11 +23,13 @@ from app.services.conversations import (
     ConversationNotFoundError,
     ConversationService,
     TurnConflictError,
+    TurnResult,
     TurnTimeoutError,
 )
 from app.services.inspector import turn_summaries
 
 router = APIRouter(tags=["conversations"])
+logger = logging.getLogger(__name__)
 
 
 class APIModel(BaseModel):
@@ -181,6 +189,30 @@ async def get_conversation(
     )
 
 
+def _turn_error(exc: Exception) -> APIError | None:
+    """The honest API error for a failed turn, or None if it's an unexpected bug."""
+    if isinstance(exc, ConversationNotFoundError):
+        return APIError(404, "conversation_not_found", "Conversation not found.")
+    if isinstance(exc, TurnConflictError):
+        return APIError(409, "turn_conflict", str(exc))
+    if isinstance(exc, AgentUnavailableError):
+        return APIError(503, "agent_unavailable", AGENT_UNAVAILABLE_MESSAGE)
+    if isinstance(exc, TurnTimeoutError):
+        return APIError(504, "turn_timeout", TURN_TIMEOUT_MESSAGE)
+    return None
+
+
+def _turn_response(result: TurnResult) -> TurnResponse:
+    if result.user_message is None:
+        raise RuntimeError("A regular turn is missing its user message")
+    return TurnResponse(
+        user_message=MessageResponse.from_row(result.user_message),
+        assistant_message=MessageResponse.from_row(result.assistant_message),
+        turn_id=result.turn.id,
+        replayed=result.replayed,
+    )
+
+
 @router.post("/conversations/{conversation_id}/turn", response_model=TurnResponse)
 async def create_turn(
     conversation_id: uuid.UUID,
@@ -196,21 +228,86 @@ async def create_turn(
             body.content,
             idempotency_key=idempotency_key,
         )
-    except ConversationNotFoundError as exc:
-        raise APIError(404, "conversation_not_found", "Conversation not found.") from exc
-    except TurnConflictError as exc:
-        raise APIError(409, "turn_conflict", str(exc)) from exc
-    except AgentUnavailableError as exc:
-        raise APIError(503, "agent_unavailable", AGENT_UNAVAILABLE_MESSAGE) from exc
-    except TurnTimeoutError as exc:
-        raise APIError(504, "turn_timeout", TURN_TIMEOUT_MESSAGE) from exc
-    if result.user_message is None:
-        raise RuntimeError("A regular turn is missing its user message")
-    return TurnResponse(
-        user_message=MessageResponse.from_row(result.user_message),
-        assistant_message=MessageResponse.from_row(result.assistant_message),
-        turn_id=result.turn.id,
-        replayed=result.replayed,
+    except Exception as exc:
+        if (error := _turn_error(exc)) is not None:
+            raise error from exc
+        raise
+    return _turn_response(result)
+
+
+def _sse(event: StreamEvent) -> str:
+    return f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+
+@router.post("/conversations/{conversation_id}/turn/stream")
+async def stream_turn(
+    conversation_id: uuid.UUID,
+    body: TurnRequest,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+    idempotency_key: Annotated[uuid.UUID, Header(alias="Idempotency-Key")],
+) -> StreamingResponse:
+    """The same turn as POST .../turn, as server-sent events.
+
+    Events: `status` (what Vitta is doing), `delta` (reply text as it's written), `chart`,
+    then exactly one of `done` (the saved turn, same shape as the non-streaming response) or
+    `error` ({code, message, status}). The turn runs in its own task with its own database
+    session, so if the browser goes away mid-turn the turn still finishes and is saved.
+    """
+    if await ConversationRepository(session, user.id).get(conversation_id) is None:
+        raise APIError(404, "conversation_not_found", "Conversation not found.")
+    app = request.app
+    user_id = user.id
+    queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
+
+    async def run() -> None:
+        try:
+            async with app.state.database.session_factory() as turn_session:
+                service = ConversationService(
+                    turn_session,
+                    user_id,
+                    app.state.agent_runner,
+                    app.state.tuning.turn_timeout_seconds,
+                )
+                result = await service.run_turn(
+                    conversation_id,
+                    body.content,
+                    idempotency_key=idempotency_key,
+                    on_event=queue.put,
+                )
+                done = _turn_response(result).model_dump(mode="json")
+                await queue.put({"type": "done", **done})
+        except Exception as exc:
+            error = _turn_error(exc)
+            if error is None:
+                logger.exception("streamed turn failed")
+                error = APIError(500, "internal_error", "Something went wrong on our side.")
+            await queue.put(
+                {
+                    "type": "error",
+                    "code": error.code,
+                    "message": error.message,
+                    "status": error.status_code,
+                }
+            )
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(run())
+    # Keep a reference so the task isn't garbage-collected if the client disconnects.
+    tasks: set[asyncio.Task[None]] = app.state.turn_tasks
+    tasks.add(task)
+    task.add_done_callback(tasks.discard)
+
+    async def events() -> AsyncIterator[str]:
+        while (event := await queue.get()) is not None:
+            yield _sse(event)
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 

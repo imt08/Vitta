@@ -25,6 +25,7 @@ def create_app(settings: Settings | None = None, tuning: Tuning = TUNING) -> Fas
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = resolved_settings
         app.state.tuning = tuning
+        app.state.turn_tasks = set()  # streamed turns still running
         app.state.database = Database(resolved_settings.database_url)
         headers = (
             {"api-key": qdrant_key} if (qdrant_key := resolved_settings.qdrant_key()) else None

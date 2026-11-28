@@ -2,7 +2,7 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import date, timedelta
 from typing import Any, Protocol, cast
 
@@ -11,6 +11,7 @@ from openai import AsyncOpenAI
 
 from app.agent.grounding import amounts_in_text, present_money
 from app.agent.schemas import (
+    ChartChoice,
     ExtractionContext,
     GoalAction,
     GoalCandidate,
@@ -38,12 +39,29 @@ def load_system_prompt(version: str) -> str:
 
 # Sent with every synthesis call. Amounts arrive pre-formatted (see app/agent/grounding.py) and
 # the reply is checked afterwards, so any amount not in the data is flagged in the decision log.
+CHART_RULES = (
+    "You decide whether a small chart should appear under Vitta's reply. Vitta's users avoid "
+    "finance apps because they feel like dashboards, so most replies need no chart, and a "
+    "chart on every reply is a failure. Ask: is the answer itself a breakdown or a comparison? "
+    "Choose a chart only then, and only if it shows exactly what they asked about. Good: "
+    '"where did my money go?" (spending by category), "can I afford X?" (how the purchase '
+    'lands, step by step), "how much can I save this month?" (how the savings room is made '
+    'up), "how does this month compare?" (two periods). Choose none when they ask for one '
+    'figure ("how much did I spend on food delivery?" is one number, not a breakdown), for '
+    "greetings, reminders, goals or commitments being noted, memory questions, follow-ups that "
+    "only adjust a plan, or when no candidate matches the question. Never more than one."
+)
+
 MONEY_RULES = (
     "Money rules (strict): every amount in the data is already in rupees, in fields ending "
     '"_inr" or inside text. Quote amounts exactly as written there. Never convert, rescale, '
     "add, subtract or estimate amounts yourself. If the figure you need isn't in the data, say "
     "what you can't tell rather than working it out."
 )
+
+
+# Receives the reply's text as it's written (streaming); see app/agent/streaming.py.
+DeltaSink = Callable[[str], Awaitable[None]]
 
 
 class AgentModel(Protocol):
@@ -74,7 +92,15 @@ class AgentModel(Protocol):
         context: dict[str, object],
         tool_results: list[dict[str, object]],
         cold_start: bool,
+        on_delta: DeltaSink | None = None,
     ) -> ModelResult[str]: ...
+
+    async def choose_chart(
+        self,
+        message: str,
+        intent: IntentKind,
+        candidates: Sequence[dict[str, str]],
+    ) -> ModelResult[ChartChoice]: ...
 
     async def embed(self, text: str) -> list[float]: ...
 
@@ -244,6 +270,7 @@ class OpenAIAgentModel:
         context: dict[str, object],
         tool_results: list[dict[str, object]],
         cold_start: bool,
+        on_delta: DeltaSink | None = None,
     ) -> ModelResult[str]:
         # The voice and rules go in `instructions`; the turn's data goes in `input`.
         data = (
@@ -251,15 +278,33 @@ class OpenAIAgentModel:
             f"Context: {_for_model(context, 10000)}\n"
             f"Tool results: {_for_model(tool_results, 16000)}"
         )
-        response = await self.client.responses.create(
+        # Always streamed, listener or not, so the evals exercise the path the app uses.
+        async with self.client.responses.stream(
             model=self.heavy_model,
             instructions=f"{self.system_prompt}\n\n{MONEY_RULES}",
             input=data,
-        )
+        ) as stream:
+            async for event in stream:
+                if on_delta is not None and event.type == "response.output_text.delta":
+                    await on_delta(event.delta)
+            response = await stream.get_final_response()
         text = response.output_text.strip()
         if not text:
             raise RuntimeError("The model returned an empty response")
         return ModelResult(text, _usage(response))
+
+    async def choose_chart(
+        self,
+        message: str,
+        intent: IntentKind,
+        candidates: Sequence[dict[str, str]],
+    ) -> ModelResult[ChartChoice]:
+        prompt = (
+            f"{CHART_RULES}\n\nUser message: {message}\nIntent: {intent.value}\n"
+            f"Candidate charts: {json.dumps(list(candidates), ensure_ascii=False)}"
+        )
+        result: ModelResult[ChartChoice] = await self._parse(self.fast_model, prompt, ChartChoice)
+        return result
 
     async def embed(self, text: str) -> list[float]:
         response = await self.client.embeddings.create(
@@ -660,6 +705,21 @@ class LocalAgentModel:
         context: dict[str, object],
         tool_results: list[dict[str, object]],
         cold_start: bool,
+        on_delta: DeltaSink | None = None,
+    ) -> ModelResult[str]:
+        result = await self._compose(message, intent, context, tool_results, cold_start)
+        if on_delta is not None:
+            for word in re.findall(r"\S+\s*", result.value):
+                await on_delta(word)
+        return result
+
+    async def _compose(
+        self,
+        message: str,
+        intent: IntentKind,
+        context: dict[str, object],
+        tool_results: list[dict[str, object]],
+        cold_start: bool,
     ) -> ModelResult[str]:
         del message
         successful = [item for item in tool_results if item.get("error") is None]
@@ -728,6 +788,24 @@ class LocalAgentModel:
             "I can help you review spending, check whether a purchase fits, or think through a "
             "financial commitment. What would be most useful?"
         )
+
+    async def choose_chart(
+        self,
+        message: str,
+        intent: IntentKind,
+        candidates: Sequence[dict[str, str]],
+    ) -> ModelResult[ChartChoice]:
+        """Deterministic stand-in: the chart that matches the intent, if there is one."""
+        del message
+        wanted = {
+            IntentKind.AFFORDABILITY_CHECK: ("affordability_", "savings_"),
+            IntentKind.SPENDING_REVIEW: ("spending_", "comparison_"),
+        }.get(intent, ())
+        for candidate in candidates:
+            if candidate["chart_id"].startswith(wanted):
+                choice = ChartChoice(chart_id=candidate["chart_id"], reason="matches intent")
+                return ModelResult(choice)
+        return ModelResult(ChartChoice(chart_id=None, reason="no matching chart"))
 
     async def embed(self, text: str) -> list[float]:
         vector = [0.0] * self.embedding_dimensions

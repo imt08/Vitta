@@ -69,6 +69,15 @@ class LLMToolPlan(AgentSchema):
         return ToolPlan(calls=[call.to_planned() for call in self.calls])
 
 
+class ChartChoice(AgentSchema):
+    """Whether a chart goes with the reply, and which. Code built the candidates."""
+
+    chart_id: str | None = Field(
+        description="The id of the one chart to show, or null for no chart (the usual answer)."
+    )
+    reason: str = Field(description="One short sentence on why.")
+
+
 class MemoryCandidate(AgentSchema):
     kind: MemoryKind
     content: str = Field(min_length=3, max_length=500)

@@ -50,6 +50,7 @@ class ScriptedPlanner(LocalAgentModel):
         context: dict[str, object],
         tool_results: list[dict[str, object]],
         cold_start: bool,
+        on_delta: object = None,
     ) -> ModelResult[str]:
         self.synthesis_context = context
         return ModelResult("Here's what I found. Want more detail?")

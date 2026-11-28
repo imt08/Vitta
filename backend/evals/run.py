@@ -122,6 +122,7 @@ class Outcome:
     intent: str | None = None
     tokens: int = 0
     duration_ms: int = 0
+    chart: str | None = None
 
 
 def _judge(failures: list[Failure], gaps: KnownGaps, expect: dict[str, Any]) -> dict[str, Any]:
@@ -152,6 +153,7 @@ def _observed_fields(observed: TurnObservation, duration_ms: int) -> dict[str, A
         "intent": observed.intent,
         "tokens": observed.tokens,
         "duration_ms": duration_ms,
+        "chart": observed.chart,
     }
 
 
@@ -299,8 +301,8 @@ def _print(outcomes: list[Outcome], verbose: bool, colour: bool) -> None:
         print(f"  {status}  {item.session} / {item.label}: {item.user[:70]}{gaps}")
         if item.label != "after" and (verbose or item.status != "PASS"):
             print(
-                f"         intent={item.intent} tools={item.tools} tokens={item.tokens} "
-                f"{item.duration_ms}ms"
+                f"         intent={item.intent} tools={item.tools} chart={item.chart} "
+                f"tokens={item.tokens} {item.duration_ms}ms"
             )
         for failure in item.failures:
             print(f"         - {failure}")

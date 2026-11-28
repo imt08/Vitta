@@ -234,7 +234,10 @@ class SavingsRoom(ToolModel):
 
 
 class AffordabilityCheck(ToolModel):
+    purchase_amount_paise: int
     current_balance_paise: int
+    # Savings minus credit-card balances: what the headroom below is computed from.
+    available_after_card_balances_paise: int
     committed_outflows_paise: int
     goal_buffer_needed_paise: int
     headroom_after_purchase_paise: int

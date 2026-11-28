@@ -49,6 +49,8 @@ def _flags(events: list[AgentDecisionLog]) -> tuple[bool, list[str]]:
             warnings.append("ungrounded_amounts")
         if payload.get("markdown_removed"):
             warnings.append("markdown_removed")
+        if payload.get("chooser_error"):
+            warnings.append("chart_chooser_failed")
     return has_errors, sorted(set(warnings))
 
 

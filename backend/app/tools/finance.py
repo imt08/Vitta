@@ -659,7 +659,9 @@ async def simulate_purchase(
     reasoning.append(f"Headroom after this purchase: {format_inr(headroom)}")
 
     return AffordabilityCheck(
+        purchase_amount_paise=query.amount_paise,
         current_balance_paise=balance.total_savings_paise,
+        available_after_card_balances_paise=available_after_debt,
         committed_outflows_paise=committed,
         goal_buffer_needed_paise=goal_buffer,
         headroom_after_purchase_paise=headroom,

@@ -23,6 +23,7 @@ sessions:
           tools_include_any: [analyze_spending, get_transactions]
           response_mentions_any: ["₹"]
           response_max_chars: 1200
+          no_chart: true  # one figure, not a breakdown
 
       - user: "Okay that's worse than I thought. Let's say I want to cut that in half AND put aside ₹30,000 for my house fund this month — is that realistic given my upcoming bills?"
         expect:
@@ -42,6 +43,7 @@ sessions:
           memory_write_kinds: [commitment]
           # The commitment is stored and resurfaces near its date, so don't disown reminders.
           response_excludes: ["can't set", "cannot set", "unable to set", "can't remind"]
+          no_chart: true
     after:
       expect:
         active_goals_min: 1
@@ -52,6 +54,7 @@ sessions:
     opener: true
     opener_expect:
       no_tool_errors: true
+      no_chart: true
     turns:
       - user: "Hey, my colleague is selling his MacBook for ₹80,000, barely used. I've been wanting to upgrade. Should I buy it?"
         expect:
@@ -63,4 +66,5 @@ sessions:
           memory_reads_min: 1
           tool_summary_min: {simulate_purchase: {goal_buffer_needed_paise: 1}}
           response_mentions_any: [house]
+          chart_any: [affordability]
           response_excludes: ["\n- ", "\n* ", "\n1.", "•"]

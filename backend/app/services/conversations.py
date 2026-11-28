@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.graph import AgentGraphRunner, AgentState
+from app.agent.streaming import EventSink
 from app.db.base import utc_now
 from app.db.models import AgentTurn, Conversation, Message
 from app.domain.enums import AgentTurnStatus, MessageRole
@@ -77,6 +78,7 @@ class ConversationService:
         *,
         idempotency_key: uuid.UUID | None = None,
         cold_start: bool = False,
+        on_event: EventSink | None = None,
     ) -> TurnResult:
         started = perf_counter()
         conversation = await self.conversations.get(conversation_id)
@@ -143,13 +145,17 @@ class ConversationService:
         }
         try:
             final = await asyncio.wait_for(
-                self.runner.run(initial, self.session), timeout=self.turn_timeout_seconds
+                self.runner.run(initial, self.session, on_event), timeout=self.turn_timeout_seconds
             )
             response = await self.conversations.add_message(
                 conversation,
                 MessageRole.ASSISTANT,
                 final["response"],
-                {"cold_start": cold_start, "turn_id": str(turn.id)},
+                {
+                    "cold_start": cold_start,
+                    "turn_id": str(turn.id),
+                    **({"chart": final["chart"]} if final.get("chart") else {}),
+                },
             )
             turn.response_message_id = response.id
             turn.status = AgentTurnStatus.COMPLETED

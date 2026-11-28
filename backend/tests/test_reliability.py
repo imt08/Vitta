@@ -93,6 +93,7 @@ class FailingModel(LocalAgentModel):
         context: dict[str, object],
         tool_results: list[dict[str, object]],
         cold_start: bool,
+        on_delta: object = None,
     ) -> ModelResult[str]:
         if self.delay:
             await asyncio.sleep(self.delay)

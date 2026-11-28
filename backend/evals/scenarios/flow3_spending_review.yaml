@@ -14,10 +14,13 @@ sessions:
           response_max_chars: 900
           response_mentions_any: ["₹"]
           response_excludes: ["\n- ", "\n* ", "\n1.", "•"]
+        expect_openai:
+          chart_any: [spending, weekend, comparison]
 
       - user: "How much did I spend on food delivery last month?"
         expect:
           no_tool_errors: true
         expect_openai:
+          no_chart: true  # one figure, not a breakdown
           tools_include_any: [analyze_spending, get_transactions]
           response_mentions_any: ["₹"]

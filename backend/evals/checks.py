@@ -26,6 +26,9 @@ Turn checks (keys allowed under `expect`, `expect_openai` and `opener_expect`):
     response_mentions_any: [text, ...]     case-insensitive
     response_mentions_all: [text, ...]
     response_excludes: [text, ...]
+    chart_any: [prefix, ...]               a chart was shown whose id starts with one of these
+                                           (affordability, savings, spending, weekend, comparison)
+    no_chart: true                         no chart was shown
 
 Session checks (keys allowed under `after.expect`), evaluated against the database:
 
@@ -58,6 +61,7 @@ class TurnObservation:
     memories_archived: int = 0
     ungrounded_amounts: list[str] = field(default_factory=list)
     event_kinds: list[str] = field(default_factory=list)
+    chart: str | None = None
     tokens: int = 0
 
     @classmethod
@@ -85,6 +89,9 @@ class TurnObservation:
                 )
             elif event.event_kind == "memory_archived" and payload.get("archived"):
                 observation.memories_archived += 1
+            elif event.event_kind == "chart_selected":
+                chosen = payload.get("chosen")
+                observation.chart = str(chosen) if chosen else None
             elif event.event_kind == "goal_extracted":
                 observation.goals_extracted += 1
             elif event.event_kind == "response_synthesized":
@@ -240,6 +247,17 @@ def _response_excludes(o: TurnObservation, v: Any) -> str | None:
     return f"response should not mention {found}" if found else None
 
 
+def _chart_any(o: TurnObservation, v: Any) -> str | None:
+    prefixes = tuple(f"{name}_" for name in _names(v))
+    if o.chart is None:
+        return f"expected a chart ({', '.join(_names(v))}), none shown"
+    return None if o.chart.startswith(prefixes) else f"chart {o.chart} is not one of {_names(v)}"
+
+
+def _no_chart(o: TurnObservation, v: Any) -> str | None:
+    return f"no chart expected, showed {o.chart}" if v and o.chart else None
+
+
 TURN_CHECKS: dict[str, TurnCheck] = {
     "intent": _intent,
     "tools_include": _tools_include,
@@ -264,6 +282,8 @@ TURN_CHECKS: dict[str, TurnCheck] = {
     "response_mentions_any": _response_mentions_any,
     "response_mentions_all": _response_mentions_all,
     "response_excludes": _response_excludes,
+    "chart_any": _chart_any,
+    "no_chart": _no_chart,
 }
 
 

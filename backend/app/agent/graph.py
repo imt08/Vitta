@@ -1,16 +1,19 @@
+import asyncio
 import json
 import uuid
 from datetime import date, timedelta
 from time import perf_counter
-from typing import NotRequired, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.charts import ChartCandidate, chart_candidates
 from app.agent.grounding import known_amounts, ungrounded_amounts
 from app.agent.model import AgentModel, commitment_due_date
 from app.agent.presentation import readable_dates, to_plain_text
-from app.agent.schemas import ExtractionContext, IntentKind
+from app.agent.schemas import ChartChoice, ExtractionContext, IntentKind, ModelResult
+from app.agent.streaming import EventSink, StreamCleaner, StreamEvent, tool_status
 from app.agent.tools import execute_tool
 from app.db.models import Goal
 from app.domain.clock import today_ist
@@ -106,6 +109,8 @@ class AgentState(TypedDict):
     tool_limit_reached: NotRequired[bool]
     memory_writes: NotRequired[list[str]]
     response: NotRequired[str]
+    # The chart shown under the reply (charts.Chart as a dict), if the model chose one.
+    chart: NotRequired[dict[str, object] | None]
     total_tokens: NotRequired[int]
 
 
@@ -122,8 +127,52 @@ class AgentGraphRunner:
         self.memory_top_k = memory_top_k
         self.memory_duplicate_threshold = memory_duplicate_threshold
 
-    async def run(self, initial: AgentState, session: AsyncSession) -> AgentState:
+    async def _choose_chart(
+        self, message: str, intent: IntentKind, candidates: list[ChartCandidate]
+    ) -> tuple[str | None, str, int, str | None]:
+        """(chosen id, reason, tokens, error). A failed choice means no chart, not a failed turn."""
+        if not candidates:
+            return None, "", 0, None
+        options = [
+            {"chart_id": c.chart.chart_id, "title": c.chart.title, "shows": c.description}
+            for c in candidates
+        ]
+        try:
+            result: ModelResult[ChartChoice] = await self.model.choose_chart(
+                message, intent, options
+            )
+        except Exception as exc:  # noqa: BLE001 - a chart is optional; the reply must still go out
+            return None, "", 0, f"{type(exc).__name__}: {str(exc)[:200]}"
+        return result.value.chart_id, result.value.reason, result.usage.total_tokens, None
+
+    async def run(
+        self, initial: AgentState, session: AsyncSession, on_event: EventSink | None = None
+    ) -> AgentState:
+        """Run one turn. `on_event`, if given, receives progress, reply text and the chart as
+        they happen (the streaming endpoint); the returned state is the same either way."""
         logs = DecisionLogRepository(session, initial["user_id"])
+
+        async def emit(event: StreamEvent) -> None:
+            if on_event is not None:
+                await on_event(event)
+
+        chart_job: dict[str, Any] = {}
+
+        def start_chart_choice(
+            state: AgentState,
+        ) -> tuple[list[ChartCandidate], "asyncio.Task[tuple[str | None, str, int, str | None]]"]:
+            """Start choosing a chart once (idempotent); the candidates and the running task."""
+            if "task" not in chart_job:
+                # The opener stays words only: two observations, never a dashboard (product.md).
+                candidates = (
+                    [] if state["cold_start"] else chart_candidates(state.get("tool_results", []))
+                )
+                chart_job["candidates"] = candidates
+                chart_job["task"] = asyncio.create_task(
+                    self._choose_chart(state["message"], IntentKind(state["intent"]), candidates)
+                )
+            return chart_job["candidates"], chart_job["task"]
+
         memories = MemoryService(
             session,
             initial["user_id"],
@@ -193,6 +242,7 @@ class AgentGraphRunner:
             return {"intent": intent.value, "total_tokens": usage_in + usage_out}
 
         async def retrieve_context(state: AgentState) -> dict[str, object]:
+            await emit({"type": "status", "text": "Looking at what you've told me"})
             started = perf_counter()
             conversation_repository = ConversationRepository(session, state["user_id"])
             history = await conversation_repository.messages(state["conversation_id"], limit=20)
@@ -327,6 +377,7 @@ class AgentGraphRunner:
             for call in state.get("tool_calls", []):
                 name = str(call["name"])
                 arguments = cast(dict[str, object], call.get("arguments", {}))
+                await emit({"type": "status", "text": tool_status(name)})
                 result, duration_ms = await execute_tool(
                     name, arguments, state["user_id"], session, tools
                 )
@@ -346,6 +397,9 @@ class AgentGraphRunner:
             return {"tool_results": results}
 
         async def maybe_extract_memory(state: AgentState) -> dict[str, object]:
+            # The tools are done, so the chart choice can start now and run alongside memory
+            # extraction and the reply, instead of holding up the end of the turn.
+            start_chart_choice(state)
             if state["cold_start"] or state["trigger_message_id"] is None:
                 return {"memory_writes": []}
             started = perf_counter()
@@ -475,13 +529,41 @@ class AgentGraphRunner:
                     "could run. Answer from what was checked and say plainly what you could "
                     "not check.",
                 }
+            intent = IntentKind(state["intent"])
+            candidates, chart_task = start_chart_choice(state)
+            cleaner = StreamCleaner(today_ist())
+
+            async def stream_delta(chunk: str) -> None:
+                if text := cleaner.feed(chunk):
+                    await emit({"type": "delta", "text": text})
+
+            await emit({"type": "status", "text": "Writing your answer"})
             result = await self.model.synthesize(
                 state["message"],
-                IntentKind(state["intent"]),
+                intent,
                 synthesis_context,
                 state.get("tool_results", []),
                 state["cold_start"],
+                on_delta=stream_delta if on_event is not None else None,
             )
+            choice, chart_reason, chart_tokens, chart_error = await chart_task
+            if on_event is not None and (rest := cleaner.flush()):
+                await emit({"type": "delta", "text": rest})
+            chosen = next((c for c in candidates if c.chart.chart_id == choice), None)
+            if chosen is not None:
+                await emit({"type": "chart", "chart": chosen.chart.model_dump(mode="json")})
+            if candidates:
+                await log(
+                    state,
+                    "synthesize_response",
+                    "chart_selected",
+                    {
+                        "candidates": [c.chart.chart_id for c in candidates],
+                        "chosen": chosen.chart.chart_id if chosen else None,
+                        "reason": chart_reason,
+                        "chooser_error": chart_error,
+                    },
+                )
             reply, markdown_removed = to_plain_text(result.value)
             reply = readable_dates(reply, today_ist())
             context = state["context"]
@@ -518,7 +600,10 @@ class AgentGraphRunner:
             )
             return {
                 "response": reply,
-                "total_tokens": state.get("total_tokens", 0) + result.usage.total_tokens,
+                "chart": chosen.chart.model_dump(mode="json") if chosen else None,
+                "total_tokens": state.get("total_tokens", 0)
+                + result.usage.total_tokens
+                + chart_tokens,
             }
 
         builder = StateGraph(AgentState)
@@ -537,5 +622,10 @@ class AgentGraphRunner:
         builder.add_conditional_edges("execute_tools", after_tools)
         builder.add_edge("maybe_extract_memory", "synthesize_response")
         builder.add_edge("synthesize_response", END)
-        final = await builder.compile().ainvoke(initial)
+        try:
+            final = await builder.compile().ainvoke(initial)
+        finally:
+            # A turn that failed before the reply leaves the chart choice running.
+            if (task := chart_job.get("task")) is not None and not task.done():
+                task.cancel()
         return cast(AgentState, final)

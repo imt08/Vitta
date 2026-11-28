@@ -4,7 +4,16 @@ import Link from "next/link";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { Inspector } from "@/components/inspector";
-import { createConversation, getConversation, listConversations, Message, sendTurn } from "@/lib/api";
+import { MoneyChart } from "@/components/money-chart";
+import {
+  Chart,
+  createConversation,
+  getConversation,
+  listConversations,
+  Message,
+  messageChart,
+  streamTurn,
+} from "@/lib/api";
 
 const STORAGE_KEY = "vitta.conversation-id";
 
@@ -24,6 +33,12 @@ export function ChatShell() {
   const [error, setError] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [latestTurnId, setLatestTurnId] = useState<string | null>(null);
+  // The reply while it's being written: what Vitta is doing, the text so far, and the chart.
+  const [live, setLive] = useState<{ status: string; text: string; chart: Chart | null }>({
+    status: "",
+    text: "",
+    chart: null,
+  });
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -83,7 +98,7 @@ export function ChatShell() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, thinking]);
+  }, [messages, thinking, live.text, live.chart]);
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -100,10 +115,15 @@ export function ChatShell() {
     setDraft("");
     setError(null);
     setThinking(true);
+    setLive({ status: "", text: "", chart: null });
     setMessages((current) => [...current, optimistic]);
 
     try {
-      const result = await sendTurn(conversationId, content);
+      const result = await streamTurn(conversationId, content, {
+        onStatus: (status) => setLive((current) => ({ ...current, status })),
+        onDelta: (text) => setLive((current) => ({ ...current, text: current.text + text })),
+        onChart: (chart) => setLive((current) => ({ ...current, chart })),
+      });
       setMessages((current) => [
         ...current.filter((message) => message.id !== optimistic.id),
         result.user_message,
@@ -116,6 +136,7 @@ export function ChatShell() {
       setError(caught instanceof Error ? caught.message : "That turn didn’t complete.");
     } finally {
       setThinking(false);
+      setLive({ status: "", text: "", chart: null });
     }
   }
 
@@ -181,16 +202,39 @@ export function ChatShell() {
                     <time dateTime={message.created_at}>{formatTime(message.created_at)}</time>
                   </div>
                   <p>{message.content}</p>
+                  {(() => {
+                    const chart = message.role === "assistant" ? messageChart(message) : null;
+                    return chart ? <MoneyChart chart={chart} /> : null;
+                  })()}
                 </div>
               </article>
             ))}
 
-            {thinking ? (
+            {thinking && live.text ? (
+              <article className="message assistant streaming">
+                <div className="assistant-avatar" aria-hidden="true">V</div>
+                <div className="message-content">
+                  <div className="message-meta">Vitta</div>
+                  <p>
+                    {live.text}
+                    <span className="stream-caret" aria-hidden="true" />
+                  </p>
+                  {live.chart ? <MoneyChart chart={live.chart} /> : null}
+                </div>
+              </article>
+            ) : null}
+
+            {thinking && !live.text ? (
               <article className="message assistant thinking-message">
                 <div className="assistant-avatar" aria-hidden="true">V</div>
                 <div className="message-content">
                   <div className="message-meta">Vitta</div>
-                  <span className="thinking-dots" aria-label="Vitta is thinking"><i /><i /><i /></span>
+                  <span className="thinking-row">
+                    <span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                    <span className="thinking-status" aria-live="polite">
+                      {live.status ? `${live.status}…` : "Thinking…"}
+                    </span>
+                  </span>
                 </div>
               </article>
             ) : null}
