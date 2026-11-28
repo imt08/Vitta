@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.agent.graph import AgentGraphRunner
 from app.agent.model import AgentModel, LocalAgentModel, OpenAIAgentModel
-from app.config import get_settings
+from app.config import MODEL_PROFILES, TUNING, Tuning, get_settings
 from app.db.base import Base
 from app.db.models import Goal, Memory, User
 from app.domain.enums import GoalStatus, MemoryStatus
@@ -83,29 +83,27 @@ class InMemoryVectorStore:
         return sorted(matches, key=lambda m: m.score, reverse=True)[:limit]
 
 
-def build_model(kind: str, profile: str | None) -> tuple[AgentModel, str]:
+def build_model(kind: str, profile: str | None, tuning: Tuning) -> tuple[AgentModel, str]:
     """The model to run, plus a label naming the exact models for the summary line."""
     if kind == "local":
         return LocalAgentModel(256), "local"
     settings = get_settings()
-    if profile is not None:
-        settings = settings.model_copy(update={"model_profile": profile})
-    if not settings.openai_api_key:
+    profile = profile or settings.model_profile
+    heavy, fast = MODEL_PROFILES[profile]
+    api_key = settings.openai_key()
+    if not api_key:
         raise SystemExit("--model openai needs OPENAI_API_KEY (env var or backend/.env.local)")
     model = OpenAIAgentModel(
-        settings.openai_api_key,
-        settings.heavy_model,
-        settings.fast_model,
-        settings.embedding_model,
-        settings.embedding_dimensions,
-        settings.llm_timeout_seconds,
-        settings.llm_max_retries,
-        prompt_version=settings.prompt_version,
+        api_key,
+        heavy,
+        fast,
+        tuning.embedding_model,
+        tuning.embedding_dimensions,
+        tuning.llm_timeout_seconds,
+        tuning.llm_max_retries,
+        prompt_version=tuning.prompt_version,
     )
-    label = (
-        f"openai/{settings.model_profile} ({settings.heavy_model} + {settings.fast_model}, "
-        f"prompt {settings.prompt_version})"
-    )
+    label = f"openai/{profile} ({heavy} + {fast}, prompt {tuning.prompt_version})"
     return model, label
 
 
@@ -197,12 +195,11 @@ async def run_persona(
             )
             await session.commit()
 
-            settings = get_settings()
             runner = AgentGraphRunner(
                 model,
                 InMemoryVectorStore(),
-                settings.memory_top_k,
-                settings.memory_duplicate_threshold,
+                TUNING.memory_top_k,
+                TUNING.memory_duplicate_threshold,
             )
             # A plain value: a failed turn rolls the session back, which expires `user`.
             user_id = user.id
@@ -323,6 +320,11 @@ async def main(argv: list[str] | None = None) -> int:
         choices=["cheap", "quality"],
         help="OpenAI model profile (default: MODEL_PROFILE setting, which defaults to cheap)",
     )
+    parser.add_argument(
+        "--prompt",
+        help=f"system prompt version to try, e.g. v0.1 (default: {TUNING.prompt_version}, "
+        "from app/config.py)",
+    )
     parser.add_argument("--persona", help="only run this persona (A-E)")
     parser.add_argument("-v", "--verbose", action="store_true", help="print every response")
     parser.add_argument("--strict", action="store_true", help="treat XPASS as a failure")
@@ -330,7 +332,8 @@ async def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     scenarios = load_scenarios(args.scenarios or None)
-    model, model_label = build_model(args.model, args.profile)
+    tuning = TUNING if args.prompt is None else Tuning(prompt_version=args.prompt)
+    model, model_label = build_model(args.model, args.profile, tuning)
     outcomes: list[Outcome] = []
     try:
         for scenario in scenarios:

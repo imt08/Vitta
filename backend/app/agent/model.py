@@ -4,7 +4,6 @@ import math
 import re
 from collections.abc import Sequence
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Any, Protocol, cast
 
 import httpx
@@ -25,11 +24,11 @@ from app.agent.schemas import (
     PlannedToolCall,
     ToolPlan,
 )
+from app.config import PROMPTS_DIR, TUNING
 from app.domain.enums import MemoryKind
 from app.domain.money import format_inr
 
-PROMPTS_DIR = Path(__file__).parent / "prompts"
-DEFAULT_PROMPT_VERSION = "v0.2"
+DEFAULT_PROMPT_VERSION = TUNING.prompt_version
 
 
 def load_system_prompt(version: str) -> str:

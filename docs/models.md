@@ -21,7 +21,7 @@ The OpenAI org is on the **Build** tier ($5 prepaid credit, expires 2027-12-01, 
 
 ## Profiles
 
-Set with `MODEL_PROFILE` in `backend/.env.local`, or per eval run with `--profile`. Defined in [config.py](../backend/app/config.py) (`MODEL_PROFILES`).
+Set with `MODEL_PROFILE` in `backend/.env.local`, or per eval run with `--profile`. The profiles themselves are defined in code, in [config.py](../backend/app/config.py) (`MODEL_PROFILES`).
 
 | Profile | Heavy model (planning, replies) | Fast model (intent, memory extraction) | Use it for |
 |---|---|---|---|
@@ -31,13 +31,14 @@ Set with `MODEL_PROFILE` in `backend/.env.local`, or per eval run with `--profil
 ```text
 uv run python -m evals.run --model openai                      # cheap
 uv run python -m evals.run --model openai --profile quality -v # evaluate the product
+uv run python -m evals.run --model openai --prompt v0.1         # compare an older prompt
 ```
 
-`PROMPT_VERSION` selects the system prompt file (`prompts/system_<version>.md`, default v0.2). Don't pin it in `.env.local` unless you mean to: a stale `PROMPT_VERSION=v0.1` there once made "v0.2" runs use v0.1. The eval summary line names the version.
+The prompt version (`prompts/system_<version>.md`) is set in code, in `Tuning.prompt_version` in [config.py](../backend/app/config.py), and can't be set from an env file. (A stale `PROMPT_VERSION=v0.1` in `.env.local` once made "v0.2" runs use v0.1; that key is now rejected at startup.) To try another version for one eval run, use `--prompt v0.1`. The eval summary line names the version.
 
 Typical usage on `quality`: about 6–10K tokens per turn, about 190–200K per full eval run. More than one full quality run a day goes past the 250K free big-model tokens.
 
-`AGENT_MODEL` and `AGENT_FAST_MODEL` override the profile if set. Leave them unset unless you're deliberately trying a specific model, and only use models from the free list above.
+To try a specific model, add a profile to `MODEL_PROFILES` (only models from the free list above). There's no env override for individual models.
 
 The CI evals use neither: they run the deterministic `LocalAgentModel`, which needs no key and costs nothing.
 

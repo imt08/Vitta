@@ -7,7 +7,7 @@ import pytest
 from httpx2 import ASGITransport, AsyncClient
 
 from app.agent.graph import AgentGraphRunner
-from app.config import Settings
+from app.config import TUNING, Settings
 from app.db.base import Base
 from app.db.models import User
 from app.main import create_app
@@ -19,10 +19,9 @@ async def test_conversation_api_runs_turn_and_exposes_decision_log() -> None:
     settings = Settings(
         database_url="sqlite+aiosqlite:///:memory:",
         qdrant_url="http://127.0.0.1:1",
-        embedding_dimensions=32,
         dev_auth0_id="dev|api-test",
     )
-    app = create_app(settings)
+    app = create_app(settings, TUNING.model_copy(update={"embedding_dimensions": 32}))
     async with app.router.lifespan_context(app):
         async with app.state.database.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
@@ -95,11 +94,10 @@ async def test_turn_failures_become_honest_api_errors(
     settings = Settings(
         database_url="sqlite+aiosqlite:///:memory:",
         qdrant_url="http://127.0.0.1:1",
-        embedding_dimensions=32,
         dev_auth0_id="dev|api-failures",
-        turn_timeout_seconds=0.3,
     )
-    app = create_app(settings)
+    tuning = TUNING.model_copy(update={"embedding_dimensions": 32, "turn_timeout_seconds": 0.3})
+    app = create_app(settings, tuning)
     async with app.router.lifespan_context(app):
         async with app.state.database.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)

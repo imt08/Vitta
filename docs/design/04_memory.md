@@ -124,7 +124,7 @@ Editing the content of an existing memory is **not allowed**. If the content is 
 
 **As built (Step 3, 2026-11-28):**
 - The extractor sees the user's message, the agent's previous reply, a summary of this turn's tool calls, and the retrieved memories with their IDs. It returns `supersedes_memory_id` on a candidate and `completed_memory_ids` for finished commitments. Model-supplied IDs are honoured only if they are this user's active memories (completion: commitments only).
-- Duplicates: exact text match, or cosine ≥ `MEMORY_DUPLICATE_THRESHOLD` (0.85) with the same kind **and the same rupee amounts**. Memories naming different amounts are never duplicates ("₹1,00,000 buffer" is not "₹50,000 buffer"); that case is a supersede or a new memory.
+- Duplicates: exact text match, or cosine ≥ `Tuning.memory_duplicate_threshold` (0.85) with the same kind **and the same rupee amounts**. Memories naming different amounts are never duplicates ("₹1,00,000 buffer" is not "₹50,000 buffer"); that case is a supersede or a new memory.
 - Logged as `memory_write` (`relation_to_existing`: new / duplicate / supersede) and `memory_archived`. See [07](07_observability.md).
 
 ---

@@ -98,7 +98,7 @@ def _service(request: Request, session: AsyncSession, user: User) -> Conversatio
         session,
         user.id,
         request.app.state.agent_runner,
-        request.app.state.settings.turn_timeout_seconds,
+        request.app.state.tuning.turn_timeout_seconds,
     )
 
 

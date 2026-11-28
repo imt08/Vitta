@@ -84,25 +84,34 @@ The compose file does **not** run in production. Each piece deploys independentl
 
 ## Environment configuration
 
-Twelve-factor: all config via env vars. No hardcoded URLs, no embedded secrets.
+No hardcoded URLs, no embedded secrets, and no product behaviour in env vars.
 
-### Backend env vars (representative list)
+*As built (2026-11-28):* [config.py](../../backend/app/config.py) has two parts.
+
+- **`Tuning`, in code only:** prompt version, embedding model and dimensions, memory collection, top-k, duplicate threshold, LLM timeout and retries, and the turn timeout. Models per profile live in `MODEL_PROFILES`. Changing any of these is a commit, never an env edit. *Why:* a stale `PROMPT_VERSION=v0.1` in `.env.local` once silently overrode a new prompt.
+- **`Settings`, from env vars or `backend/.env.local`:** only what differs per machine or deployment, validated strictly.
+  - An unknown key in the env file stops startup, and the error says whether the key moved to code.
+  - Secrets are `SecretStr`, and config errors name the variable without echoing its value.
+  - `ENV=production` requires `DATABASE_URL`, `QDRANT_URL`, `OPENAI_API_KEY` and `CORS_ORIGINS` to be set explicitly.
+  - Tests never read `.env.local` ([conftest.py](../../backend/tests/conftest.py)).
+
+### Backend env vars (the complete list)
 
 ```
+ENV=production                 # development | production
+LOG_LEVEL=INFO                 # DEBUG | INFO | WARNING | ERROR
 DATABASE_URL=postgresql://...
 QDRANT_URL=https://...
 QDRANT_API_KEY=...
 OPENAI_API_KEY=...
-OPENAI_MODEL_HEAVY=gpt-...
-OPENAI_MODEL_FAST=gpt-...
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-AUTH0_DOMAIN=...
-AUTH0_AUDIENCE=...
-AUTH0_ISSUER_BASE_URL=...
-LOG_LEVEL=info
-ENV=production
-PROMPT_VERSION=v0.1
+MODEL_PROFILE=cheap            # cheap | quality (docs/models.md)
+CORS_ORIGINS=["https://..."]
+BUILD_SHA=...                  # set by the deploy
+DEPLOYED_AT=...                # set by the deploy
+DEV_AUTH0_ID=dev|local         # development only
 ```
+
+Auth0 (`AUTH0_DOMAIN`, `AUTH0_AUDIENCE`) joins this list in Step 8.
 
 ### Frontend env vars
 

@@ -33,7 +33,7 @@ async def health(request: Request, response: Response) -> HealthResponse:
 
     try:
         qdrant_response = await request.app.state.http_client.get(
-            f"{request.app.state.settings.qdrant_url.rstrip('/')}/healthz"
+            f"{request.app.state.settings.qdrant_url}/healthz"
         )
         qdrant_response.raise_for_status()
     except (httpx.HTTPError, ValueError):
@@ -51,5 +51,5 @@ async def version(request: Request) -> VersionResponse:
     return VersionResponse(
         sha=settings.build_sha,
         deployed_at=settings.deployed_at,
-        prompt_version=settings.prompt_version,
+        prompt_version=request.app.state.tuning.prompt_version,
     )

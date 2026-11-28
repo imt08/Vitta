@@ -1,6 +1,6 @@
 from httpx2 import ASGITransport, AsyncClient
 
-from app.config import Settings
+from app.config import TUNING, Settings
 from app.main import create_app
 
 
@@ -10,7 +10,6 @@ async def test_version_endpoint_reports_build_metadata() -> None:
         qdrant_url="http://127.0.0.1:1",
         build_sha="test-sha",
         deployed_at="2026-09-14T12:00:00Z",
-        prompt_version="v0.test",
     )
 
     app = create_app(settings)
@@ -24,7 +23,7 @@ async def test_version_endpoint_reports_build_metadata() -> None:
     assert response.json() == {
         "sha": "test-sha",
         "deployed_at": "2026-09-14T12:00:00Z",
-        "prompt_version": "v0.test",
+        "prompt_version": TUNING.prompt_version,
     }
 
 
