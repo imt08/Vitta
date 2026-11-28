@@ -11,6 +11,7 @@ from openai import AsyncOpenAI
 
 from app.agent.grounding import present_money
 from app.agent.schemas import (
+    ExtractionContext,
     GoalAction,
     GoalCandidate,
     IntentDecision,
@@ -52,8 +53,7 @@ class AgentModel(Protocol):
     async def extract_memories(
         self,
         message: str,
-        active_goals: Sequence[dict[str, object]],
-        today: date,
+        context: ExtractionContext,
     ) -> ModelResult[MemoryExtraction]: ...
 
     async def synthesize(
@@ -139,16 +139,22 @@ class OpenAIAgentModel:
     async def extract_memories(
         self,
         message: str,
-        active_goals: Sequence[dict[str, object]],
-        today: date,
+        context: ExtractionContext,
     ) -> ModelResult[MemoryExtraction]:
         prompt = (
-            "From the user's message, extract two things. Be conservative: returning nothing "
-            "is good.\n\n"
-            "1. `candidates`: durable user-stated commitments, preferences, acknowledged "
-            "patterns, or important life context. Never store questions, computed financial "
-            "facts (balances, totals), or raw chat.\n"
-            "2. `goals`: savings goals the user states, meaning money they intend to build up "
+            "From the user's latest message, extract what is worth remembering. Only record "
+            "what the USER states or agrees to; the assistant's reply and tool results are "
+            "context, not things the user said. Be conservative: returning nothing is good.\n\n"
+            "1. `candidates`: durable commitments, preferences, acknowledged patterns, or "
+            "important life context. Never store questions, computed financial facts "
+            "(balances, totals), or raw chat. Write `content` so it makes sense on its own "
+            'later ("Prefers to keep ₹1,00,000 as a savings buffer", not "yes, that one"). '
+            "If it changes or updates one of the existing memories below (the user changed "
+            "their mind, or the amount or date moved), set `supersedes_memory_id` to that "
+            "memory's id; otherwise null.\n"
+            "2. `completed_memory_ids`: ids of existing commitments below that the user says "
+            "are now done.\n"
+            "3. `goals`: savings goals the user states, meaning money they intend to build up "
             "or set aside for something (a trip, a house fund, an emergency fund). Give "
             '`target_amount_rupees` in whole rupees ("2 lakh" = 200000, "30k" = 30000) and '
             "`target_date` as YYYY-MM-DD resolved against today; use null for anything not "
@@ -156,9 +162,12 @@ class OpenAIAgentModel:
             "with its id; otherwise `create`. A one-off purchase question is not a goal.\n\n"
             'A planned action with a date ("transfer ₹30,000 on the 25th") is a commitment, '
             "and also a goal update if it moves money toward an existing goal.\n\n"
-            f"Today: {today.isoformat()}\n"
-            f"Existing active goals: {_for_model(list(active_goals), 4000)}\n"
-            f"Message: {message}"
+            f"Today: {context.today.isoformat()}\n"
+            f"Existing active goals: {_for_model(list(context.active_goals), 3000)}\n"
+            f"Existing memories: {_for_model(list(context.memories), 3000)}\n"
+            f"Assistant's previous reply: {(context.previous_assistant_message or '')[:1500]}\n"
+            f"Tools used this turn: {_for_model(list(context.tool_summary), 1500)}\n"
+            f"User's latest message: {message}"
         )
         result = await self._parse(self.fast_model, prompt, MemoryExtraction)
         return cast(ModelResult[MemoryExtraction], result)
@@ -286,6 +295,70 @@ def _local_goal(
     )
 
 
+_CHANGE_MARKERS = (
+    "actually",
+    "changed my mind",
+    "change of plan",
+    "instead",
+    "no longer",
+    "not anymore",
+    "update:",
+)
+_DONE_MARKERS = (
+    "i transferred",
+    "i've transferred",
+    "i have transferred",
+    "already transferred",
+    "i paid",
+    "i've paid",
+    "i have paid",
+    "i've done",
+    "i did it",
+    "is done",
+    "completed",
+)
+_STOPWORDS = {
+    "the", "and", "for", "my", "your", "you", "that", "this", "with", "into", "from", "have",
+    "has", "was", "are", "now", "not", "but", "just", "also", "actually", "want", "going",
+    "about", "least", "keep", "put", "i'm", "i've", "it's",
+}  # fmt: skip
+
+
+def _topic_words(text: str) -> set[str]:
+    return {
+        word
+        for word in re.findall(r"[a-z][a-z']+", text.lower())
+        if len(word) > 2 and word not in _STOPWORDS
+    }
+
+
+def _local_best_match(
+    text: str,
+    kind: MemoryKind | None,
+    memories: Sequence[dict[str, object]],
+    minimum: float = 0.2,
+) -> str | None:
+    """ID of the existing memory (optionally of one kind) that best shares this text's topic."""
+    words = _topic_words(text)
+    best_id, best_score = None, minimum
+    for memory in memories:
+        if kind is not None and memory.get("kind") != kind.value:
+            continue
+        other = _topic_words(str(memory.get("content", "")))
+        if not words or not other:
+            continue
+        score = len(words & other) / len(words | other)
+        if score >= best_score:
+            best_id, best_score = str(memory.get("id")), score
+    return best_id
+
+
+def _local_completed(text: str, memories: Sequence[dict[str, object]]) -> str | None:
+    if not any(marker in text for marker in _DONE_MARKERS):
+        return None
+    return _local_best_match(text, MemoryKind.COMMITMENT, memories, minimum=0.15)
+
+
 def _format_inr(paise: int) -> str:
     return format_inr(paise, compact=True)
 
@@ -342,27 +415,45 @@ class LocalAgentModel:
     async def extract_memories(
         self,
         message: str,
-        active_goals: Sequence[dict[str, object]],
-        today: date,
+        context: ExtractionContext,
     ) -> ModelResult[MemoryExtraction]:
         text = message.strip()
         lowered = text.lower()
-        candidate: MemoryCandidate | None = None
+        completed = _local_completed(lowered, context.memories)
+        kind: MemoryKind | None = None
+        confidence = 0.0
         if any(phrase in lowered for phrase in ("i prefer", "i don't want", "i do not want")):
-            candidate = MemoryCandidate(kind=MemoryKind.PREFERENCE, content=text, confidence=0.9)
-        elif any(
+            kind, confidence = MemoryKind.PREFERENCE, 0.9
+        elif not completed and any(
             phrase in lowered for phrase in ("i will", "i'm going to", "i plan to", "i promised")
         ):
-            candidate = MemoryCandidate(kind=MemoryKind.COMMITMENT, content=text, confidence=0.85)
+            kind, confidence = MemoryKind.COMMITMENT, 0.85
         elif any(phrase in lowered for phrase in ("i tend to", "i usually", "i always")):
-            candidate = MemoryCandidate(kind=MemoryKind.PATTERN, content=text, confidence=0.8)
+            kind, confidence = MemoryKind.PATTERN, 0.8
         elif "remember that" in lowered:
-            candidate = MemoryCandidate(kind=MemoryKind.CONTEXT, content=text, confidence=0.85)
-        goal = _local_goal(text, active_goals, today)
+            kind, confidence = MemoryKind.CONTEXT, 0.85
+
+        candidates: list[MemoryCandidate] = []
+        if kind is not None:
+            replaces = (
+                _local_best_match(lowered, kind, context.memories)
+                if any(marker in lowered for marker in _CHANGE_MARKERS)
+                else None
+            )
+            candidates.append(
+                MemoryCandidate(
+                    kind=kind,
+                    content=text,
+                    confidence=confidence,
+                    supersedes_memory_id=replaces,
+                )
+            )
+        goal = _local_goal(text, context.active_goals, context.today)
         return ModelResult(
             MemoryExtraction(
-                candidates=[candidate] if candidate else [],
+                candidates=candidates,
                 goals=[goal] if goal else [],
+                completed_memory_ids=[completed] if completed else [],
             )
         )
 

@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.agent.model import LocalAgentModel
-from app.agent.schemas import GoalAction, GoalCandidate
+from app.agent.schemas import ExtractionContext, GoalAction, GoalCandidate
 from app.db.base import Base
 from app.db.models import User
 from app.repositories.goals import GoalRepository
@@ -18,7 +18,8 @@ TODAY = date(2026, 11, 26)
 async def _goal(
     message: str, active: list[dict[str, object]] | None = None
 ) -> GoalCandidate | None:
-    result = await LocalAgentModel(32).extract_memories(message, active or [], TODAY)
+    context = ExtractionContext(today=TODAY, active_goals=active or [])
+    result = await LocalAgentModel(32).extract_memories(message, context)
     return result.value.goals[0] if result.value.goals else None
 
 

@@ -50,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.agent_model,
             app.state.memory_store,
             resolved_settings.memory_top_k,
+            resolved_settings.memory_duplicate_threshold,
         )
         try:
             yield

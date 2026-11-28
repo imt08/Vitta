@@ -16,6 +16,7 @@ Turn checks (keys allowed under `expect`, `expect_openai` and `opener_expect`):
     memory_write_kinds: [kind, ...]        each kind was written at least once
     memory_write_relations: [rel, ...]     each relation appeared (new / duplicate / supersede)
     goals_extracted_min: int               `goal_extracted` events
+    memories_archived_min: int             commitments archived as done (`memory_archived`)
     amounts_grounded: true                 every rupee amount in the reply matches the data
                                            (applied to every turn by default; see evals/run.py)
     event_kinds_include: [kind, ...]
@@ -51,6 +52,7 @@ class TurnObservation:
     memory_reads: int = 0
     memory_writes: list[tuple[str, str]] = field(default_factory=list)  # (kind, relation)
     goals_extracted: int = 0
+    memories_archived: int = 0
     ungrounded_amounts: list[str] = field(default_factory=list)
     event_kinds: list[str] = field(default_factory=list)
     tokens: int = 0
@@ -78,6 +80,8 @@ class TurnObservation:
                 observation.memory_writes.append(
                     (str(payload.get("kind")), str(payload.get("relation_to_existing")))
                 )
+            elif event.event_kind == "memory_archived" and payload.get("archived"):
+                observation.memories_archived += 1
             elif event.event_kind == "goal_extracted":
                 observation.goals_extracted += 1
             elif event.event_kind == "response_synthesized":
@@ -182,6 +186,11 @@ def _amounts_grounded(o: TurnObservation, v: Any) -> str | None:
     return None
 
 
+def _memories_archived_min(o: TurnObservation, v: Any) -> str | None:
+    count = o.memories_archived
+    return f"memories archived {count} < {v}" if count < int(v) else None
+
+
 def _goals_extracted_min(o: TurnObservation, v: Any) -> str | None:
     count = o.goals_extracted
     return f"goals extracted {count} < {v}" if count < int(v) else None
@@ -230,6 +239,7 @@ TURN_CHECKS: dict[str, TurnCheck] = {
     "memory_write_kinds": _memory_write_kinds,
     "memory_write_relations": _memory_write_relations,
     "goals_extracted_min": _goals_extracted_min,
+    "memories_archived_min": _memories_archived_min,
     "amounts_grounded": _amounts_grounded,
     "event_kinds_include": _event_kinds_include,
     "response_max_chars": _response_max_chars,

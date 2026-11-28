@@ -187,7 +187,13 @@ async def run_persona(
             )
             await session.commit()
 
-            runner = AgentGraphRunner(model, InMemoryVectorStore(), get_settings().memory_top_k)
+            settings = get_settings()
+            runner = AgentGraphRunner(
+                model,
+                InMemoryVectorStore(),
+                settings.memory_top_k,
+                settings.memory_duplicate_threshold,
+            )
             service = ConversationService(session, user.id, runner)
 
             for spec in scenario.sessions:

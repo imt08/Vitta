@@ -34,7 +34,8 @@ For each turn, one log group identified by `AgentTurn.id` (`turn_id`). This work
 | `tool_call` | each tool invoked | `tool_name`, `args: dict (truncated)`, `result_summary: dict`, `duration_ms`, `error: str?` |
 | `memory_read` | each memory retrieval | `memory_id`, `kind`, `similarity_score`, `content_preview` |
 | `memory_extracted` | `maybe_extract_memory` produced candidates | `candidates: list[{kind, content_preview, confidence}]`, `llm_input_tokens`, `llm_output_tokens` |
-| `memory_write` | each memory written | `memory_id`, `kind`, `content_preview`, `relation_to_existing: str` (new / dup / supersede) |
+| `memory_write` | each memory written | `memory_id`, `kind`, `content_preview`, `relation_to_existing: str` (new / duplicate / supersede), `superseded_memory_id` |
+| `memory_archived` | a commitment the user says is done | `memory_id`, `reason: "completed"`, `archived: bool` (false if the id wasn't this user's active commitment), `content_preview` |
 | `goal_extracted` | a goal was identified in user message | `goal_id`, `description_preview`, `action: created \| updated \| superseded` |
 | `response_synthesized` | `synthesize_response` output | `response_length`, `llm_input_tokens`, `llm_output_tokens`, `tool_results_used: list[str]` |
 | `turn_end` | exit | `total_duration_ms`, `total_llm_tokens`, `error: str?` |

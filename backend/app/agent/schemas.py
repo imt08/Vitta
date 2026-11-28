@@ -1,5 +1,7 @@
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -71,6 +73,11 @@ class MemoryCandidate(AgentSchema):
     kind: MemoryKind
     content: str = Field(min_length=3, max_length=500)
     confidence: float = Field(ge=0, le=1)
+    supersedes_memory_id: str | None = Field(
+        default=None,
+        description="ID of the existing memory this replaces because the user changed or "
+        "updated it. Null for a new memory.",
+    )
 
 
 class GoalAction(StrEnum):
@@ -97,6 +104,25 @@ class GoalCandidate(AgentSchema):
 class MemoryExtraction(AgentSchema):
     candidates: list[MemoryCandidate] = Field(default_factory=list, max_length=3)
     goals: list[GoalCandidate] = Field(default_factory=list, max_length=2)
+    completed_memory_ids: list[str] = Field(
+        default_factory=list,
+        max_length=3,
+        description="IDs of existing commitments the user says are now done.",
+    )
+
+
+@dataclass(frozen=True)
+class ExtractionContext:
+    """What the memory extractor sees besides the user's message."""
+
+    today: date
+    active_goals: Sequence[dict[str, object]] = ()
+    # Relevant active memories (id, kind, content), so it can supersede or complete them.
+    memories: Sequence[dict[str, object]] = ()
+    # The agent's previous reply, so "yes, let's do that" has something to refer to.
+    previous_assistant_message: str | None = None
+    # Short summary of this turn's tool calls.
+    tool_summary: Sequence[dict[str, object]] = ()
 
 
 @dataclass(frozen=True)

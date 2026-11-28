@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.grounding import known_amounts, ungrounded_amounts
 from app.agent.model import AgentModel
-from app.agent.schemas import IntentKind
+from app.agent.schemas import ExtractionContext, IntentKind
 from app.agent.tools import execute_tool
 from app.db.models import Goal
 from app.memory.service import MemoryService
@@ -18,6 +18,38 @@ from app.repositories.decision_logs import DecisionLogRepository
 from app.repositories.goals import GoalRepository
 from app.services.goals import apply_goal_candidates
 from app.tools.registry import FINANCE_TOOLS
+
+
+def _uuid_or_none(value: str | None) -> uuid.UUID | None:
+    """Model-supplied IDs are untrusted: anything that isn't a UUID is ignored."""
+    if not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return None
+
+
+def _extraction_context(state: "AgentState", today: date) -> ExtractionContext:
+    context = state["context"]
+    messages = cast(list[dict[str, object]], context.get("messages", []))
+    previous_assistant = next(
+        (str(m["content"]) for m in reversed(messages) if m.get("role") == "assistant"),
+        None,
+    )
+    return ExtractionContext(
+        today=today,
+        active_goals=cast(list[dict[str, object]], context.get("goals", [])),
+        memories=[
+            {"id": m.get("id"), "kind": m.get("kind"), "content": m.get("content")}
+            for m in cast(list[dict[str, object]], context.get("memories", []))
+        ],
+        previous_assistant_message=previous_assistant,
+        tool_summary=[
+            {"name": item.get("name"), "error": item.get("error"), "summary": item.get("summary")}
+            for item in state.get("tool_results", [])
+        ],
+    )
 
 
 def _goal_context(goal: Goal) -> dict[str, object]:
@@ -52,14 +84,22 @@ class AgentGraphRunner:
         model: AgentModel,
         vector_store: MemoryVectorStore,
         memory_top_k: int = 5,
+        memory_duplicate_threshold: float = 0.85,
     ) -> None:
         self.model = model
         self.vector_store = vector_store
         self.memory_top_k = memory_top_k
+        self.memory_duplicate_threshold = memory_duplicate_threshold
 
     async def run(self, initial: AgentState, session: AsyncSession) -> AgentState:
         logs = DecisionLogRepository(session, initial["user_id"])
-        memories = MemoryService(session, initial["user_id"], self.model, self.vector_store)
+        memories = MemoryService(
+            session,
+            initial["user_id"],
+            self.model,
+            self.vector_store,
+            self.memory_duplicate_threshold,
+        )
 
         async def log(
             state: AgentState,
@@ -219,9 +259,10 @@ class AgentGraphRunner:
             if state["cold_start"] or state["trigger_message_id"] is None:
                 return {"memory_writes": []}
             started = perf_counter()
-            context_goals = cast(list[dict[str, object]], state["context"].get("goals", []))
             today = date.today()
-            result = await self.model.extract_memories(state["message"], context_goals, today)
+            result = await self.model.extract_memories(
+                state["message"], _extraction_context(state, today)
+            )
             candidates = result.value.candidates
             await log(
                 state,
@@ -233,9 +274,11 @@ class AgentGraphRunner:
                             "kind": candidate.kind.value,
                             "content_preview": candidate.content[:200],
                             "confidence": candidate.confidence,
+                            "supersedes_memory_id": candidate.supersedes_memory_id,
                         }
                         for candidate in candidates
                     ],
+                    "completed_memory_ids": result.value.completed_memory_ids,
                     "goal_candidates": [
                         {
                             "description_preview": goal.description[:200],
@@ -257,6 +300,7 @@ class AgentGraphRunner:
                     candidate.content,
                     candidate.confidence,
                     state["trigger_message_id"],
+                    supersedes=_uuid_or_none(candidate.supersedes_memory_id),
                 )
                 written.append(str(write_result.memory.id))
                 await log(
@@ -268,7 +312,25 @@ class AgentGraphRunner:
                         "kind": write_result.memory.kind.value,
                         "content_preview": write_result.memory.content[:200],
                         "relation_to_existing": write_result.relation,
+                        "superseded_memory_id": str(write_result.superseded_id)
+                        if write_result.superseded_id
+                        else None,
                         "embedding_status": write_result.memory.embedding_status.value,
+                    },
+                )
+
+            for raw_id in result.value.completed_memory_ids:
+                memory_id = _uuid_or_none(raw_id)
+                archived = await memories.complete(memory_id) if memory_id else None
+                await log(
+                    state,
+                    "maybe_extract_memory",
+                    "memory_archived",
+                    {
+                        "memory_id": raw_id,
+                        "reason": "completed",
+                        "archived": archived is not None,
+                        "content_preview": archived.content[:200] if archived else None,
                     },
                 )
 

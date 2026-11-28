@@ -1,0 +1,27 @@
+name: commitment_done
+description: >
+  Memory lifecycle (04_memory.md phase 3). When the user says a commitment is done, it is
+  archived, so later turns stop treating it as pending, and saying it again isn't stored twice.
+personas: [A]
+sessions:
+  - name: plan
+    turns:
+      - user: "I'm going to put ₹30,000 into my house fund on the 25th."
+        expect:
+          memory_write_kinds: [commitment]
+      - user: "I'm going to put ₹30,000 into my house fund on the 25th."
+        expect:
+          memory_write_relations: [duplicate]
+    after:
+      expect:
+        active_memories_by_kind: {commitment: 1}
+
+  - name: done
+    turns:
+      - user: "Done! I've transferred the ₹30,000 to my house fund."
+        expect:
+          memories_archived_min: 1
+          memory_writes_max: 0
+    after:
+      expect:
+        active_memories_by_kind: {commitment: 0}

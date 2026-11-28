@@ -52,7 +52,7 @@ Not part of v0: statement upload, charts, streaming, proactive notifications. Th
 | # | Gap | Where | Fixed in |
 |---|---|---|---|
 | G1 | ~~**Goals are never created from chat.**~~ The extraction prompt excludes them and nothing else writes Goal rows, so `_goal_buffer` in `simulate_purchase` always returns 0. This breaks goal-grounded answers and Flow 4. | [model.py](../backend/app/agent/model.py), [finance.py](../backend/app/tools/finance.py) | ✅ Fixed in Step 2 |
-| G2 | Memory extraction only sees the user's message. Dedupe is exact-match only. `MemoryRepository.supersede` and `.archive` exist but nothing calls them. | [memory/service.py](../backend/app/memory/service.py), [repositories/memories.py](../backend/app/repositories/memories.py) | Step 3 |
+| G2 | ~~Memory extraction only sees the user's message. Dedupe is exact-match only. `MemoryRepository.supersede` and `.archive` exist but nothing calls them.~~ | [memory/service.py](../backend/app/memory/service.py), [repositories/memories.py](../backend/app/repositories/memories.py) | ✅ Fixed in Step 3 |
 | G3 | The graph is linear: it never loops from execute_tools back to plan_tools, and the planner never sees tool results. | [graph.py](../backend/app/agent/graph.py) | Step 4 |
 | G4 | The `search_memories` tool is missing. | [tools/registry.py](../backend/app/tools/registry.py) | Step 4 |
 | G5 | No LLM retry or honest error message. No 60s turn cap. | [model.py](../backend/app/agent/model.py), [services/conversations.py](../backend/app/services/conversations.py) | Step 5 |
@@ -109,10 +109,12 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - **Exit check:** in Priya S1, "put aside ₹30,000 for my house fund" creates or updates a goal. In S2, `simulate_purchase` reports a non-zero `goal_buffer_needed_paise`.
 
 #### Step 3 — Memory lifecycle (G2, [04 phase 3](design/04_memory.md#implementation-phases-inside-v0))
-- [ ] Extraction input = the user message + the previous assistant message + a short summary of this turn's tool results. "I'll do that" only makes sense in context.
-- [ ] Meaning-based dedupe in `MemoryService.write`: embed the candidate and `vector_store.search` the top 3. A match with cosine ≥ **0.85** of the same kind counts as a duplicate, so touch it instead of writing a new one. Make the threshold a setting in [config.py](../backend/app/config.py).
-- [ ] Conflicts: the extractor marks a candidate `supersedes_memory_id` (it gets the retrieved memories as input). `MemoryRepository.supersede(old_id, new_id)` and `.archive(id)` already exist; wire them in.
-- [ ] The `memory_write` log uses `relation_to_existing ∈ {new, duplicate, supersede}`.
+- [x] Extraction input = the user message + the previous assistant message + a short summary of this turn's tool results. "I'll do that" only makes sense in context.
+- [x] Meaning-based dedupe in `MemoryService.write`: embed the candidate and `vector_store.search` the top 3. A match with cosine ≥ **0.85** of the same kind counts as a duplicate, so touch it instead of writing a new one. Make the threshold a setting in [config.py](../backend/app/config.py).
+- [x] Conflicts: the extractor marks a candidate `supersedes_memory_id` (it gets the retrieved memories as input). `MemoryRepository.supersede(old_id, new_id)` and `.archive(id)` already exist; wire them in.
+- [x] The `memory_write` log uses `relation_to_existing ∈ {new, duplicate, supersede}`.
+- [x] Finished commitments: the extractor returns `completed_memory_ids`; `MemoryService.complete` archives them (commitments only, this user only) and logs `memory_archived`.
+- [x] Over-fetch in `MemoryService.search` so superseded or archived vectors don't crowd active memories out of the top k.
 - **Exit check:** the change-of-mind eval passes. The old memory is `superseded`, and only the new one is retrieved.
 
 #### Step 4 — Tool loop and `search_memories` (G3, G4)

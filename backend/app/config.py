@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536
     memory_collection: str = "finance_ai_memories_v1"
     memory_top_k: int = 5
+    # Cosine similarity at or above which a new memory of the same kind (and same amounts)
+    # counts as a repeat of an existing one.
+    memory_duplicate_threshold: float = 0.85
     dev_auth0_id: str = "dev|local"
 
     @property
