@@ -45,7 +45,7 @@ class Tuning(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     # Selects prompts/system_<version>.md, and is logged on every turn.
-    prompt_version: str = "v0.2"
+    prompt_version: str = "v0.3"
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = Field(1536, gt=0)
     memory_collection: str = "finance_ai_memories_v1"

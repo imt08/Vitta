@@ -21,6 +21,8 @@ def _summary(result: object) -> dict[str, object]:
             "net_position_paise",
             "headroom_after_purchase_paise",
             "total_paise",
+            "due_this_month_paise",
+            "due_after_this_month_paise",
             "goal_buffer_needed_paise",
             "room_before_goals_paise",
             "room_after_goals_paise",

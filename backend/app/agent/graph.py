@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.grounding import known_amounts, ungrounded_amounts
 from app.agent.model import AgentModel, commitment_due_date
-from app.agent.presentation import to_plain_text
+from app.agent.presentation import readable_dates, to_plain_text
 from app.agent.schemas import ExtractionContext, IntentKind
 from app.agent.tools import execute_tool
 from app.db.models import Goal
@@ -483,6 +483,7 @@ class AgentGraphRunner:
                 state["cold_start"],
             )
             reply, markdown_removed = to_plain_text(result.value)
+            reply = readable_dates(reply, today_ist())
             context = state["context"]
             history = cast(list[dict[str, object]], context.get("messages", []))
             # Amounts the reply may quote: tool data, goals, memories, and the conversation so

@@ -1,5 +1,7 @@
+from datetime import date
+
 from app.agent.grounding import present_money
-from app.agent.presentation import category_label, to_plain_text
+from app.agent.presentation import category_label, readable_dates, to_plain_text
 
 
 def test_markdown_is_removed_and_reported() -> None:
@@ -37,3 +39,10 @@ def test_amounts_from_100_rupees_are_shown_in_whole_rupees() -> None:
         "fee_inr": "₹25.50",
         "neg_inr": "-₹15.50",
     }
+
+
+def test_iso_dates_read_as_day_and_month() -> None:
+    today = date(2026, 11, 28)
+    assert readable_dates("due on 2026-12-25 and 2026-11-30", today) == "due on 25 Dec and 30 Nov"
+    assert readable_dates("by 2027-10-01", today) == "by 1 Oct 2027"
+    assert readable_dates("not a date: 2026-13-45", today) == "not a date: 2026-13-45"

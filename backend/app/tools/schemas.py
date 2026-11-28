@@ -74,6 +74,10 @@ class UpcomingBillsReport(ToolModel):
     horizon_days: int
     bills: list[BillView]
     total_paise: int
+    # The same total split at the end of the current India month. "How much can I save this
+    # month" already allows for the first part, so the second is what's left to plan for.
+    due_this_month_paise: int
+    due_after_this_month_paise: int
 
 
 class GetGoalsInput(ToolModel):

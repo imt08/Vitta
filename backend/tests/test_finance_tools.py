@@ -220,6 +220,9 @@ async def test_agent_facing_bills_tool_includes_a_code_computed_total(seeded_ses
     report = await upcoming_bills_report(user.id, query, session, as_of=AS_OF)
     assert report.bills == bills
     assert report.total_paise == sum(bill.amount_paise for bill in bills) > 0
+    this_month = sum(b.amount_paise for b in bills if b.next_expected_at.month == AS_OF.month)
+    assert report.due_this_month_paise == this_month
+    assert report.due_this_month_paise + report.due_after_this_month_paise == report.total_paise
     assert FINANCE_TOOLS["get_upcoming_bills"].handler is upcoming_bills_report
 
 

@@ -145,7 +145,7 @@ PeriodComparison:
 
 **Why it exists:** without it the model either did this arithmetic itself or quoted a nearby figure (the bills total) as the savings amount.
 
-**Also (Step 4 follow-up):** the agent-facing `get_upcoming_bills` returns `UpcomingBillsReport` (the bills plus a code-computed `total_paise`).
+**Also (Step 4 follow-up):** the agent-facing `get_upcoming_bills` returns `UpcomingBillsReport` (the bills plus a code-computed `total_paise`). Since prompt v0.3 the total is also split at the end of the India month into `due_this_month_paise` and `due_after_this_month_paise`, because the savings room already counts this month's bills and a 30-day total beside it read as a contradiction.
 
 ### `simulate_purchase(user_id, amount_paise, date=today) → AffordabilityCheck`
 

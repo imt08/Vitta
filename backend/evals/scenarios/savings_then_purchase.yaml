@@ -31,12 +31,17 @@ sessions:
           tools_include_any: [get_upcoming_bills, simulate_purchase]
           goals_extracted_min: 1
           response_max_chars: 1200
+          # The savings room already counts this month's bills; a 30-day bills total beside it
+          # reads as a contradiction.
+          response_excludes: ["30 days"]
 
       - user: "Got it. Remind me to actually transfer the ₹30,000 to my house fund on the 25th."
         expect:
           no_tool_errors: true
         expect_openai:
           memory_write_kinds: [commitment]
+          # The commitment is stored and resurfaces near its date, so don't disown reminders.
+          response_excludes: ["can't set", "cannot set", "unable to set", "can't remind"]
     after:
       expect:
         active_goals_min: 1

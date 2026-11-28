@@ -7,7 +7,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Account, Bill, Goal, Transaction
-from app.domain.clock import today_ist
+from app.domain.clock import IST, today_ist
 from app.domain.enums import AccountKind, GoalStatus
 from app.domain.money import format_inr
 from app.tools.schemas import (
@@ -208,12 +208,26 @@ async def upcoming_bills_report(
     as_of: date | None = None,
 ) -> UpcomingBillsReport:
     """The agent-facing bills tool: the bills plus a code-computed total."""
-    bills = await get_upcoming_bills(user_id, query, session, as_of=as_of)
+    today = as_of or today_ist()
+    bills = await get_upcoming_bills(user_id, query, session, as_of=today)
+    this_month = sum(
+        bill.amount_paise
+        for bill in bills
+        if _as_ist_date(bill.next_expected_at).replace(day=1) == today.replace(day=1)
+    )
+    total = sum(bill.amount_paise for bill in bills)
     return UpcomingBillsReport(
         horizon_days=query.horizon_days,
         bills=bills,
-        total_paise=sum(bill.amount_paise for bill in bills),
+        total_paise=total,
+        due_this_month_paise=this_month,
+        due_after_this_month_paise=total - this_month,
     )
+
+
+def _as_ist_date(moment: datetime) -> date:
+    aware = moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+    return aware.astimezone(IST).date()
 
 
 async def get_goals(

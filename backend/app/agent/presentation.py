@@ -6,6 +6,7 @@ logs when it had to, so prompt adherence stays visible in the decision log.
 """
 
 import re
+from datetime import date
 
 # Category codes as a person would say them. Anything not listed reads fine with "_" -> " ".
 CATEGORY_LABELS = {
@@ -45,3 +46,25 @@ def to_plain_text(text: str) -> tuple[str, bool]:
     plain = _LINE_MARKUP.sub("", plain)
     plain = _BLANK_LINES.sub("\n\n", plain).strip()
     return plain, plain != text.strip()
+
+
+_ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def readable_dates(text: str, today: date) -> str:
+    """Rewrite ISO dates the model copied from the data ("2026-12-25") as "25 Dec".
+
+    The year is kept only when it isn't the current one ("25 Dec 2027"). Anything that isn't a
+    real date is left alone.
+    """
+
+    def replace(match: re.Match[str]) -> str:
+        try:
+            day = date(int(match[1]), int(match[2]), int(match[3]))
+        except ValueError:
+            return match[0]
+        label = f"{day.day} {_MONTHS[day.month - 1]}"
+        return label if day.year == today.year else f"{label} {day.year}"
+
+    return _ISO_DATE.sub(replace, text)
