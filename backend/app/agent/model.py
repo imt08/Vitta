@@ -48,6 +48,7 @@ class AgentModel(Protocol):
         intent: IntentKind,
         context: dict[str, object],
         tool_schemas: Sequence[dict[str, Any]],
+        previous_results: Sequence[dict[str, object]] = (),
     ) -> ModelResult[ToolPlan]: ...
 
     async def extract_memories(
@@ -123,12 +124,22 @@ class OpenAIAgentModel:
         intent: IntentKind,
         context: dict[str, object],
         tool_schemas: Sequence[dict[str, Any]],
+        previous_results: Sequence[dict[str, object]] = (),
     ) -> ModelResult[ToolPlan]:
+        follow_up = (
+            "Tools already run this turn are listed under 'Results so far'. Plan only the "
+            "additional calls you still need, given those results; never repeat a call. Return "
+            "no calls if you already have what you need to answer.\n\n"
+            f"Results so far: {_for_model(list(previous_results), 8000)}\n"
+            if previous_results
+            else ""
+        )
         prompt = (
             "Plan only the deterministic tools needed to answer the user. Never invent a tool. "
             "Give each call's arguments as a JSON object string in `arguments_json`, using the "
             "exact argument names from the tool's schema. Set optional arguments only to values "
             "the user actually gave; otherwise leave them out. At most 8 calls.\n\n"
+            f"{follow_up}"
             f"Intent: {intent.value}\nMessage: {message}\n"
             f"Context summary: {_for_model(context, 6000)}\n"
             f"Available tools: {json.dumps(list(tool_schemas), default=str)[:12000]}"
@@ -429,9 +440,12 @@ class LocalAgentModel:
         intent: IntentKind,
         context: dict[str, object],
         tool_schemas: Sequence[dict[str, Any]],
+        previous_results: Sequence[dict[str, object]] = (),
     ) -> ModelResult[ToolPlan]:
         del context, tool_schemas
         calls: list[PlannedToolCall] = []
+        if previous_results:
+            return ModelResult(ToolPlan(calls=[]))  # Rule-based: one round is all it plans.
         if intent == IntentKind.COLD_START:
             calls.append(
                 PlannedToolCall(name="analyze_spending", arguments={"window": "last_6_months"})

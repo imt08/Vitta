@@ -1,11 +1,12 @@
 import asyncio
 import uuid
+from collections.abc import Mapping
 from time import perf_counter
 
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.tools.registry import FINANCE_TOOLS
+from app.tools.registry import FINANCE_TOOLS, ToolDefinition
 
 
 def _summary(result: object) -> dict[str, object]:
@@ -32,9 +33,10 @@ async def execute_tool(
     arguments: dict[str, object],
     user_id: uuid.UUID,
     session: AsyncSession,
+    tools: Mapping[str, ToolDefinition] = FINANCE_TOOLS,
 ) -> tuple[dict[str, object], int]:
     started = perf_counter()
-    definition = FINANCE_TOOLS.get(name)
+    definition = tools.get(name)
     if definition is None:
         return {"name": name, "arguments": arguments, "error": "unknown_tool"}, 0
     try:

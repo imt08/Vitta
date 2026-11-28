@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import date
 from time import perf_counter
@@ -17,7 +18,27 @@ from app.repositories.conversations import ConversationRepository
 from app.repositories.decision_logs import DecisionLogRepository
 from app.repositories.goals import GoalRepository
 from app.services.goals import apply_goal_candidates
+from app.tools.memory import turn_tools
 from app.tools.registry import FINANCE_TOOLS
+
+# 03_agent.md: at most 2 plan -> execute rounds and 8 tool calls per turn.
+MAX_PLANNING_ROUNDS = 2
+MAX_TOOL_CALLS = 8
+
+
+def _call_key(call: dict[str, object]) -> str:
+    """Identity of a tool call, so the planner can't run the exact same call twice."""
+    return json.dumps([call.get("name"), call.get("arguments", {})], sort_keys=True, default=str)
+
+
+def _result_for_planner(item: dict[str, object]) -> dict[str, object]:
+    """What the planner sees of a call already made this turn."""
+    return {
+        "name": item.get("name"),
+        "arguments": item.get("arguments"),
+        "error": item.get("error"),
+        "result": item.get("result"),
+    }
 
 
 def _uuid_or_none(value: str | None) -> uuid.UUID | None:
@@ -71,8 +92,11 @@ class AgentState(TypedDict):
     cold_start: bool
     intent: NotRequired[str]
     context: NotRequired[dict[str, object]]
+    # Calls planned in the latest round; results accumulate across rounds.
     tool_calls: NotRequired[list[dict[str, object]]]
     tool_results: NotRequired[list[dict[str, object]]]
+    planning_rounds: NotRequired[int]
+    tool_limit_reached: NotRequired[bool]
     memory_writes: NotRequired[list[str]]
     response: NotRequired[str]
     total_tokens: NotRequired[int]
@@ -100,6 +124,7 @@ class AgentGraphRunner:
             self.vector_store,
             self.memory_duplicate_threshold,
         )
+        tools = turn_tools(FINANCE_TOOLS, memories)
 
         async def log(
             state: AgentState,
@@ -209,37 +234,75 @@ class AgentGraphRunner:
 
         async def plan_tools(state: AgentState) -> dict[str, object]:
             started = perf_counter()
+            planning_round = state.get("planning_rounds", 0) + 1
+            done = state.get("tool_results", [])
             result = await self.model.plan_tools(
                 state["message"],
                 IntentKind(state["intent"]),
                 state["context"],
-                [definition.openai_schema() for definition in FINANCE_TOOLS.values()],
+                [definition.openai_schema() for definition in tools.values()],
+                [_result_for_planner(item) for item in done],
             )
-            calls = [call.model_dump(mode="json") for call in result.value.calls[:8]]
+            already = {_call_key(item) for item in done}
+            proposed = [call.model_dump(mode="json") for call in result.value.calls]
+            fresh = [call for call in proposed if _call_key(call) not in already]
+            budget = MAX_TOOL_CALLS - len(done)
+            calls = fresh[: max(budget, 0)]
+            limit_reached = len(fresh) > len(calls)
             await log(
                 state,
                 "plan_tools",
                 "tool_plan_decided",
                 {
+                    "round": planning_round,
                     "planned_tools": [
                         {"name": call["name"], "args_summary": call["arguments"]} for call in calls
                     ],
+                    "repeats_dropped": len(proposed) - len(fresh),
                     "llm_input_tokens": result.usage.input_tokens,
                     "llm_output_tokens": result.usage.output_tokens,
                 },
                 round((perf_counter() - started) * 1000),
             )
+            if limit_reached:
+                await log(
+                    state,
+                    "plan_tools",
+                    "tool_limit_reached",
+                    {
+                        "round": planning_round,
+                        "max_tool_calls": MAX_TOOL_CALLS,
+                        "not_run": [str(call["name"]) for call in fresh[len(calls) :]],
+                    },
+                )
             return {
                 "tool_calls": calls,
+                "planning_rounds": planning_round,
+                "tool_limit_reached": state.get("tool_limit_reached", False) or limit_reached,
                 "total_tokens": state.get("total_tokens", 0) + result.usage.total_tokens,
             }
 
+        def after_planning(state: AgentState) -> str:
+            return "execute_tools" if state.get("tool_calls") else "maybe_extract_memory"
+
+        def after_tools(state: AgentState) -> str:
+            # Plan again with the results in view, unless out of rounds or call budget.
+            if (
+                state.get("planning_rounds", 0) < MAX_PLANNING_ROUNDS
+                and len(state.get("tool_results", [])) < MAX_TOOL_CALLS
+                and not state.get("tool_limit_reached", False)
+            ):
+                return "plan_tools"
+            return "maybe_extract_memory"
+
         async def execute_tools(state: AgentState) -> dict[str, object]:
-            results: list[dict[str, object]] = []
-            for call in state.get("tool_calls", [])[:8]:
+            results: list[dict[str, object]] = list(state.get("tool_results", []))
+            for call in state.get("tool_calls", []):
                 name = str(call["name"])
                 arguments = cast(dict[str, object], call.get("arguments", {}))
-                result, duration_ms = await execute_tool(name, arguments, state["user_id"], session)
+                result, duration_ms = await execute_tool(
+                    name, arguments, state["user_id"], session, tools
+                )
                 results.append(result)
                 await log(
                     state,
@@ -371,10 +434,18 @@ class AgentGraphRunner:
 
         async def synthesize_response(state: AgentState) -> dict[str, object]:
             started = perf_counter()
+            synthesis_context = state["context"]
+            if state.get("tool_limit_reached"):
+                synthesis_context = {
+                    **synthesis_context,
+                    "note": "The tool-call limit for this turn was reached before every check "
+                    "could run. Answer from what was checked and say plainly what you could "
+                    "not check.",
+                }
             result = await self.model.synthesize(
                 state["message"],
                 IntentKind(state["intent"]),
-                state["context"],
+                synthesis_context,
                 state.get("tool_results", []),
                 state["cold_start"],
             )
@@ -425,8 +496,8 @@ class AgentGraphRunner:
         builder.add_edge("classify_turn", "parse_intent")
         builder.add_edge("parse_intent", "retrieve_context")
         builder.add_edge("retrieve_context", "plan_tools")
-        builder.add_edge("plan_tools", "execute_tools")
-        builder.add_edge("execute_tools", "maybe_extract_memory")
+        builder.add_conditional_edges("plan_tools", after_planning)
+        builder.add_conditional_edges("execute_tools", after_tools)
         builder.add_edge("maybe_extract_memory", "synthesize_response")
         builder.add_edge("synthesize_response", END)
         final = await builder.compile().ainvoke(initial)
