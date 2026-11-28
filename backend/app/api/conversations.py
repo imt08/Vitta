@@ -13,9 +13,11 @@ from app.repositories.agent_turns import AgentTurnRepository
 from app.repositories.conversations import ConversationRepository
 from app.repositories.decision_logs import DecisionLogRepository
 from app.services.conversations import (
+    AgentUnavailableError,
     ConversationNotFoundError,
     ConversationService,
     TurnConflictError,
+    TurnTimeoutError,
 )
 
 router = APIRouter(tags=["conversations"])
@@ -92,7 +94,19 @@ class DecisionLogResponse(APIModel):
 
 
 def _service(request: Request, session: AsyncSession, user: User) -> ConversationService:
-    return ConversationService(session, user.id, request.app.state.agent_runner)
+    return ConversationService(
+        session,
+        user.id,
+        request.app.state.agent_runner,
+        request.app.state.settings.turn_timeout_seconds,
+    )
+
+
+# Shown to the user as-is (03_agent.md: be honest, don't pretend the system is fine).
+AGENT_UNAVAILABLE_MESSAGE = "I'm having trouble thinking right now. Give me a moment and try again."
+TURN_TIMEOUT_MESSAGE = (
+    "That took me too long to work out. Please try again, or ask something a little narrower."
+)
 
 
 @router.post("/conversations", response_model=CreateConversationResponse)
@@ -168,6 +182,10 @@ async def create_turn(
         raise APIError(404, "conversation_not_found", "Conversation not found.") from exc
     except TurnConflictError as exc:
         raise APIError(409, "turn_conflict", str(exc)) from exc
+    except AgentUnavailableError as exc:
+        raise APIError(503, "agent_unavailable", AGENT_UNAVAILABLE_MESSAGE) from exc
+    except TurnTimeoutError as exc:
+        raise APIError(504, "turn_timeout", TURN_TIMEOUT_MESSAGE) from exc
     if result.user_message is None:
         raise RuntimeError("A regular turn is missing its user message")
     return TurnResponse(

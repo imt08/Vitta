@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+import httpx
 from openai import AsyncOpenAI
 
 from app.agent.grounding import amounts_in_text, present_money
@@ -92,8 +93,19 @@ class OpenAIAgentModel:
         fast_model: str,
         embedding_model: str,
         embedding_dimensions: int,
+        timeout_seconds: float = 30.0,
+        max_retries: int = 1,
+        http_client: httpx.AsyncClient | None = None,  # tests inject a fake transport
     ) -> None:
-        self.client = AsyncOpenAI(api_key=api_key)
+        # The SDK default is a 10-minute timeout with 2 retries, so one stuck request froze a
+        # turn for minutes. The SDK retries timeouts, connection errors, 408/409/429 and 5xx
+        # with exponential back-off; anything still failing surfaces as an OpenAIError.
+        self.client = AsyncOpenAI(
+            api_key=api_key,
+            timeout=timeout_seconds,
+            max_retries=max_retries,
+            http_client=http_client,
+        )
         self.heavy_model = heavy_model
         self.fast_model = fast_model
         self.embedding_model = embedding_model
@@ -187,6 +199,7 @@ class OpenAIAgentModel:
         extraction = fill_missing_goal_fields(
             cast(MemoryExtraction, result.value), message, context.today
         )
+        extraction = fill_missing_completions(extraction, message, context.memories)
         return ModelResult(extraction, result.usage)
 
     async def synthesize(
@@ -267,8 +280,22 @@ def _last_day_of_month(year: int, month: int) -> date:
     return first_of_next - timedelta(days=1)
 
 
+_IN_DAYS = re.compile(r"\bin (\d{1,3}) days?\b")
+_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+
+
 def _local_goal_date(text: str, today: date) -> date | None:
-    """Deterministic date phrases: 'by October 2027', 'by March', 'this month', 'on the 25th'."""
+    """Deterministic date phrases: 'by October 2027', 'by March', 'this month', 'on the 25th',
+    'today', 'tomorrow', 'day after tomorrow', 'in 3 days'."""
+    if "day after tomorrow" in text:
+        return today + timedelta(days=2)
+    if re.search(r"\btomorrow\b", text):
+        return today + timedelta(days=1)
+    in_days = _IN_DAYS.search(text)
+    if in_days:
+        return today + timedelta(days=int(in_days.group(1)))
+    if re.search(r"\b(?:today|tonight)\b", text):
+        return today
     month_names = "|".join(sorted(_MONTHS, key=len, reverse=True))
     by_month = re.search(rf"\bby\s+({month_names})\b(?:\s+(\d{{4}}))?", text)
     if by_month:
@@ -285,6 +312,49 @@ def _local_goal_date(text: str, today: date) -> date | None:
         if day >= today.day:
             return date(today.year, today.month, day)
         return date(today.year + today.month // 12, today.month % 12 + 1, day)
+    return None
+
+
+def fill_missing_completions(
+    extraction: MemoryExtraction,
+    message: str,
+    memories: Sequence[dict[str, object]],
+) -> MemoryExtraction:
+    """Mark a commitment done when the user plainly says so and the model missed it.
+
+    Seen on the cheap model: "Done! I've transferred the ₹30,000 to my house fund" was saved as a
+    new note while the commitment stayed pending. Only explicit phrasings ("I've transferred",
+    "I paid") count, and only for the commitment that best shares the message's topic.
+    """
+    if extraction.completed_memory_ids:
+        return extraction
+    completed = _local_completed(message.lower(), memories)
+    if completed is None:
+        return extraction
+    # Whatever the model wrote about the same event would just restate the finished commitment.
+    candidates = [c for c in extraction.candidates if c.kind != MemoryKind.COMMITMENT]
+    return extraction.model_copy(
+        update={"completed_memory_ids": [completed], "candidates": candidates}
+    )
+
+
+def commitment_due_date(message: str, content: str, today: date) -> date | None:
+    """When a commitment is due, worked out in code.
+
+    The user's own words come first ("on the 25th", "tomorrow"). Failing that, an ISO date the
+    extractor wrote into the memory's content is accepted if it's plausible (from a week ago up
+    to five years ahead); anything else is ignored rather than guessed.
+    """
+    stated = _local_goal_date(message.lower(), today)
+    if stated is not None:
+        return stated
+    for raw in _ISO_DATE.findall(content):
+        try:
+            parsed = date.fromisoformat(raw)
+        except ValueError:
+            continue
+        if today - timedelta(days=7) <= parsed <= today + timedelta(days=365 * 5):
+            return parsed
     return None
 
 

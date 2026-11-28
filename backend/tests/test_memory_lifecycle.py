@@ -7,7 +7,8 @@ from typing import cast
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.agent.model import AgentModel
+from app.agent.model import AgentModel, fill_missing_completions
+from app.agent.schemas import MemoryCandidate, MemoryExtraction
 from app.db.base import Base
 from app.db.models import User
 from app.domain.enums import MemoryKind, MemoryStatus
@@ -184,3 +185,33 @@ async def test_a_changed_date_still_supersedes(
     )
     assert moved.relation == "supersede"
     assert first.memory.status == MemoryStatus.SUPERSEDED
+
+
+def test_a_plainly_stated_completion_is_filled_in_when_the_model_misses_it() -> None:
+    commitment = {
+        "id": "c-1",
+        "kind": "commitment",
+        "content": "Plans to put ₹30,000 into the house fund on 2026-12-25",
+    }
+    missed = MemoryExtraction(
+        candidates=[
+            MemoryCandidate(
+                kind=MemoryKind.COMMITMENT,
+                content="Transferred ₹30,000 to the house fund",
+                confidence=0.8,
+            )
+        ]
+    )
+    filled = fill_missing_completions(
+        missed, "Done! I've transferred the ₹30,000 to my house fund.", [commitment]
+    )
+    assert filled.completed_memory_ids == ["c-1"]
+    assert filled.candidates == []
+
+
+def test_completion_is_not_invented() -> None:
+    commitment = {"id": "c-1", "kind": "commitment", "content": "Put ₹30,000 into the house fund"}
+    nothing = MemoryExtraction()
+    # No "done" phrasing, or a done phrasing about something else: leave it alone.
+    assert fill_missing_completions(nothing, "Is the house fund on track?", [commitment]) == nothing
+    assert fill_missing_completions(nothing, "I paid the electricity bill", [commitment]) == nothing

@@ -166,6 +166,7 @@ Durable facts the agent has learned about the user. Distinct from Message (raw c
 | `superseded_by_id` | UUID, self-FK, nullable | Newer memory that replaced this one |
 | `embedding_status` | enum | `pending` / `ready` / `failed` |
 | `qdrant_point_id` | string, unique, nullable | Reference to the embedding stored in Qdrant |
+| `due_on` | date, nullable | Commitments only: the India date the user said they'd do it, parsed in code. Indexed with `user_id, status` |
 
 **This is the most likely entity to change in v0.5+.** [04_memory.md](04_memory.md) is the dedicated design doc — expect iteration.
 

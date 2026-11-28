@@ -29,7 +29,8 @@ For each turn, one log group identified by `AgentTurn.id` (`turn_id`). This work
 |---|---|---|
 | `turn_start` | `classify_turn` entry | `cold_start: bool`, `user_message_preview: str` |
 | `intent_classified` | `parse_intent` output | `intent: str`, `confidence: float`, `llm_input_tokens`, `llm_output_tokens` |
-| `context_retrieved` | `retrieve_context` output | `message_count`, `goal_count`, `memory_count`, `memory_ids: list[UUID]` |
+| `context_retrieved` | `retrieve_context` output | `message_count`, `goal_count`, `memory_count`, `memory_ids: list[UUID]`, `commitments_due_ids: list[UUID]` (due within ±7 days) |
+| `tool_limit_reached` | `plan_tools` cut planned calls at the per-turn limit | `round`, `max_tool_calls`, `not_run: list[str]` |
 | `tool_plan_decided` | `plan_tools` output | `planned_tools: list[{name, args_summary}]`, `llm_input_tokens`, `llm_output_tokens` |
 | `tool_call` | each tool invoked | `tool_name`, `args: dict (truncated)`, `result_summary: dict`, `duration_ms`, `error: str?` |
 | `memory_read` | each memory retrieval | `memory_id`, `kind`, `similarity_score`, `content_preview` |

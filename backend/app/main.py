@@ -36,6 +36,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 resolved_settings.fast_model,
                 resolved_settings.embedding_model,
                 resolved_settings.embedding_dimensions,
+                resolved_settings.llm_timeout_seconds,
+                resolved_settings.llm_max_retries,
             )
             if resolved_settings.openai_api_key
             else LocalAgentModel(resolved_settings.embedding_dimensions)

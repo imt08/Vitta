@@ -1,6 +1,6 @@
 import json
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from time import perf_counter
 from typing import NotRequired, TypedDict, cast
 
@@ -8,10 +8,12 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.grounding import known_amounts, ungrounded_amounts
-from app.agent.model import AgentModel
+from app.agent.model import AgentModel, commitment_due_date
 from app.agent.schemas import ExtractionContext, IntentKind
 from app.agent.tools import execute_tool
 from app.db.models import Goal
+from app.domain.clock import today_ist
+from app.domain.enums import MemoryKind
 from app.memory.service import MemoryService
 from app.memory.vector_store import MemoryVectorStore
 from app.repositories.conversations import ConversationRepository
@@ -24,6 +26,8 @@ from app.tools.registry import FINANCE_TOOLS
 # 03_agent.md: at most 2 plan -> execute rounds and 8 tool calls per turn.
 MAX_PLANNING_ROUNDS = 2
 MAX_TOOL_CALLS = 8
+# Commitments due within this many days either side of today are always in context.
+COMMITMENT_WINDOW_DAYS = 7
 
 
 def _call_key(call: dict[str, object]) -> str:
@@ -191,7 +195,15 @@ class AgentGraphRunner:
             goals = await GoalRepository(session, state["user_id"]).list_active()
             query = state["message"] or "financial habits, commitments, and preferences"
             memory_results = await memories.search(query, self.memory_top_k)
+            # Always loaded, whatever the message: commitments due within a week either side.
+            # "Days until due" is computed here so the model never does date arithmetic.
+            today = today_ist()
+            due = await memories.repository.commitments_due(
+                today - timedelta(days=COMMITMENT_WINDOW_DAYS),
+                today + timedelta(days=COMMITMENT_WINDOW_DAYS),
+            )
             context: dict[str, object] = {
+                "today": today.isoformat(),
                 "messages": [
                     {"role": message.role.value, "content": message.content} for message in history
                 ],
@@ -201,9 +213,19 @@ class AgentGraphRunner:
                         "id": str(item.memory.id),
                         "kind": item.memory.kind.value,
                         "content": item.memory.content,
+                        "due_on": item.memory.due_on.isoformat() if item.memory.due_on else None,
                         "similarity_score": round(item.score, 4),
                     }
                     for item in memory_results
+                ],
+                "commitments_due_soon": [
+                    {
+                        "id": str(memory.id),
+                        "content": memory.content,
+                        "due_on": memory.due_on.isoformat() if memory.due_on else None,
+                        "days_until_due": (memory.due_on - today).days if memory.due_on else None,
+                    }
+                    for memory in due
                 ],
             }
             await log(
@@ -215,6 +237,7 @@ class AgentGraphRunner:
                     "goal_count": len(goals),
                     "memory_count": len(memory_results),
                     "memory_ids": [str(item.memory.id) for item in memory_results],
+                    "commitments_due_ids": [str(memory.id) for memory in due],
                 },
                 round((perf_counter() - started) * 1000),
             )
@@ -322,7 +345,7 @@ class AgentGraphRunner:
             if state["cold_start"] or state["trigger_message_id"] is None:
                 return {"memory_writes": []}
             started = perf_counter()
-            today = date.today()
+            today = today_ist()
             result = await self.model.extract_memories(
                 state["message"], _extraction_context(state, today)
             )
@@ -364,6 +387,9 @@ class AgentGraphRunner:
                     candidate.confidence,
                     state["trigger_message_id"],
                     supersedes=_uuid_or_none(candidate.supersedes_memory_id),
+                    due_on=commitment_due_date(state["message"], candidate.content, today)
+                    if candidate.kind == MemoryKind.COMMITMENT
+                    else None,
                 )
                 written.append(str(write_result.memory.id))
                 await log(
@@ -379,6 +405,9 @@ class AgentGraphRunner:
                         if write_result.superseded_id
                         else None,
                         "embedding_status": write_result.memory.embedding_status.value,
+                        "due_on": write_result.memory.due_on.isoformat()
+                        if write_result.memory.due_on
+                        else None,
                     },
                 )
 

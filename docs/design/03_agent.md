@@ -177,6 +177,7 @@ If a cap is hit, the agent emits an honest response: *"I started looking at this
 Three failure modes the agent must handle gracefully:
 
 1. **LLM call fails** (timeout, rate limit, API error)
+   - *As built (Step 5):* the OpenAI client has a 30s timeout and one SDK retry with back-off (`LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`); the whole turn is capped at `TURN_TIMEOUT_SECONDS` (60s). Outages surface as HTTP 503, turn timeouts as 504 (see [08](08_api.md)).
    - Retry once with backoff.
    - If still failing, return an honest user-facing error message: *"I'm having trouble thinking right now — give me a moment and try again."* Don't pretend the system is fine.
    - Log loudly.

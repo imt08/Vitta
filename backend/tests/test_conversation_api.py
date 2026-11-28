@@ -1,13 +1,18 @@
 import uuid
 from datetime import date
 
+import httpx
+import openai
+import pytest
 from httpx2 import ASGITransport, AsyncClient
 
+from app.agent.graph import AgentGraphRunner
 from app.config import Settings
 from app.db.base import Base
 from app.db.models import User
 from app.main import create_app
 from app.seed.service import seed_user
+from tests.test_reliability import FailingModel
 
 
 async def test_conversation_api_runs_turn_and_exposes_decision_log() -> None:
@@ -75,3 +80,54 @@ async def test_unknown_development_user_gets_standard_error_envelope() -> None:
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "user_not_synced"
+
+
+@pytest.mark.parametrize(
+    ("failure", "delay", "status", "code"),
+    [
+        ("outage", 0.0, 503, "agent_unavailable"),
+        (None, 2.0, 504, "turn_timeout"),
+    ],
+)
+async def test_turn_failures_become_honest_api_errors(
+    failure: str | None, delay: float, status: int, code: str
+) -> None:
+    settings = Settings(
+        database_url="sqlite+aiosqlite:///:memory:",
+        qdrant_url="http://127.0.0.1:1",
+        embedding_dimensions=32,
+        dev_auth0_id="dev|api-failures",
+        turn_timeout_seconds=0.3,
+    )
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        async with app.state.database.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        async with app.state.database.session_factory() as session:
+            user = User(auth0_id="dev|api-failures", email="api-failures@example.com")
+            session.add(user)
+            await session.flush()
+            await seed_user(session, user.id, "A", seed="api-failures", as_of=date.today())
+            await session.commit()
+        error = (
+            openai.APIConnectionError(request=httpx.Request("POST", "https://api.openai.com"))
+            if failure
+            else None
+        )
+        app.state.agent_runner = AgentGraphRunner(
+            FailingModel(error, delay), app.state.memory_store
+        )
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://testserver"
+        ) as client:
+            created = await client.post("/v1/conversations")
+            response = await client.post(
+                f"/v1/conversations/{created.json()['conversation_id']}/turn",
+                headers={"Idempotency-Key": str(uuid.uuid4())},
+                json={"content": "Can I afford ₹500?"},
+            )
+
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+    assert "try again" in response.json()["error"]["message"].lower()

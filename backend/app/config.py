@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     # Cosine similarity at or above which a new memory of the same kind (and same amounts)
     # counts as a repeat of an existing one.
     memory_duplicate_threshold: float = 0.85
+    # One OpenAI request may take this long; the SDK then retries once with back-off.
+    llm_timeout_seconds: float = 30.0
+    llm_max_retries: int = 1
+    # A whole agent turn (all model calls and tools) is cut off after this (HTTP 504).
+    turn_timeout_seconds: float = 60.0
     dev_auth0_id: str = "dev|local"
 
     @property

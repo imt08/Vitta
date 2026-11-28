@@ -94,6 +94,8 @@ def build_model(kind: str, profile: str | None) -> tuple[AgentModel, str]:
         settings.fast_model,
         settings.embedding_model,
         settings.embedding_dimensions,
+        settings.llm_timeout_seconds,
+        settings.llm_max_retries,
     )
     label = f"openai/{settings.model_profile} ({settings.heavy_model} + {settings.fast_model})"
     return model, label
@@ -194,7 +196,9 @@ async def run_persona(
                 settings.memory_top_k,
                 settings.memory_duplicate_threshold,
             )
-            service = ConversationService(session, user.id, runner)
+            # A plain value: a failed turn rolls the session back, which expires `user`.
+            user_id = user.id
+            service = ConversationService(session, user_id, runner)
 
             for spec in scenario.sessions:
                 base: dict[str, Any] = {
@@ -206,11 +210,12 @@ async def run_persona(
                 if spec.opener:
                     started = perf_counter()
                     conversation, opener = await service.create_with_opener()
+                    conversation_id = conversation.id
                     elapsed = round((perf_counter() - started) * 1000)
                     if opener is None:
                         observed = TurnObservation(error="opener generation failed")
                     else:
-                        observed = await _observe(session, user.id, opener)
+                        observed = await _observe(session, user_id, opener)
                     opener_expect = {**DEFAULT_TURN_CHECKS, **spec.opener_expect}
                     failures = run_turn_checks(observed, opener_expect)
                     outcomes.append(
@@ -225,6 +230,7 @@ async def run_persona(
                 else:
                     conversation = await service.conversations.create()
                     await session.commit()
+                    conversation_id = conversation.id
 
                 for index, turn in enumerate(spec.turns, start=1):
                     expect = {
@@ -235,9 +241,9 @@ async def run_persona(
                     started = perf_counter()
                     try:
                         result = await service.run_turn(
-                            conversation.id, turn.user, idempotency_key=uuid.uuid4()
+                            conversation_id, turn.user, idempotency_key=uuid.uuid4()
                         )
-                        observed = await _observe(session, user.id, result)
+                        observed = await _observe(session, user_id, result)
                     except Exception as exc:  # A crashing turn is a result, not a harness error.
                         await session.rollback()
                         observed = TurnObservation(error=f"{type(exc).__name__}: {exc}")
@@ -258,7 +264,7 @@ async def run_persona(
                         **spec.after.expect,
                         **(spec.after.expect_openai if real_model else {}),
                     }
-                    state = await _session_state(session, user.id)
+                    state = await _session_state(session, user_id)
                     failures = run_session_checks(state, expect)
                     outcomes.append(
                         Outcome(

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
 
+from app.domain.clock import today_ist
 from app.domain.enums import AccountKind, BillFrequency
 from app.seed.catalog import load_merchant_catalog
 from app.seed.profiles import PROFILES, ProfileDefinition
@@ -132,7 +133,7 @@ def generate_seed(
     except KeyError as exc:
         raise ValueError(f"unknown profile code: {profile_code}") from exc
 
-    effective_as_of = as_of or date.today()
+    effective_as_of = as_of or today_ist()
     effective_seed = seed or str(user_id)
     rng = _stable_random(effective_seed, normalized_code, effective_as_of)
     catalog = load_merchant_catalog()

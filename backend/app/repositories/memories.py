@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import cast
 
 from sqlalchemy import select
@@ -22,6 +22,21 @@ class MemoryRepository(UserScopedRepository):
         if kind is not None:
             statement = statement.where(Memory.kind == kind)
         statement = statement.order_by(Memory.created_at.desc())
+        return list((await self.session.scalars(statement)).all())
+
+    async def commitments_due(self, start: date, end: date) -> list[Memory]:
+        """Active commitments due between start and end (inclusive), soonest first."""
+        statement = (
+            select(Memory)
+            .where(
+                Memory.user_id == self.user_id,
+                Memory.kind == MemoryKind.COMMITMENT,
+                Memory.status == MemoryStatus.ACTIVE,
+                Memory.due_on >= start,
+                Memory.due_on <= end,
+            )
+            .order_by(Memory.due_on)
+        )
         return list((await self.session.scalars(statement)).all())
 
     async def active_by_ids(self, memory_ids: list[uuid.UUID]) -> list[Memory]:

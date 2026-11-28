@@ -7,6 +7,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Account, Bill, Goal, Transaction
+from app.domain.clock import today_ist
 from app.domain.enums import AccountKind, GoalStatus
 from app.domain.money import format_inr
 from app.tools.schemas import (
@@ -148,7 +149,7 @@ async def get_transactions(
     as_of: date | None = None,
 ) -> list[TransactionView]:
     rows = list(
-        (await session.scalars(_transaction_statement(user_id, query, as_of or date.today()))).all()
+        (await session.scalars(_transaction_statement(user_id, query, as_of or today_ist()))).all()
     )
     return [
         TransactionView(
@@ -172,7 +173,7 @@ async def get_upcoming_bills(
     *,
     as_of: date | None = None,
 ) -> list[BillView]:
-    effective_date = as_of or date.today()
+    effective_date = as_of or today_ist()
     start, end_exclusive = _utc_bounds(
         effective_date, effective_date + timedelta(days=query.horizon_days)
     )
@@ -444,7 +445,7 @@ async def analyze_spending(
     *,
     as_of: date | None = None,
 ) -> SpendingAnalysis:
-    effective_date = as_of or date.today()
+    effective_date = as_of or today_ist()
     date_from, date_to = _window_dates(query.window, effective_date)
     rows = await _spending_rows(user_id, session, date_from, date_to)
 
@@ -605,7 +606,7 @@ async def simulate_purchase(
     *,
     as_of: date | None = None,
 ) -> AffordabilityCheck:
-    effective_date = query.purchase_date or as_of or date.today()
+    effective_date = query.purchase_date or as_of or today_ist()
     balance = await get_balance(user_id, EmptyInput(), session)
     bills = await get_upcoming_bills(
         user_id, UpcomingBillsInput(horizon_days=30), session, as_of=effective_date

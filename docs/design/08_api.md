@@ -81,8 +81,10 @@ The big one. Sends a user message, waits for agent, returns the assistant respon
 - **Status codes:**
   - `200` on success
   - `409` if a turn is already in flight for this conversation, or the idempotency key matches an in-flight request
-  - `408` / `504` if the agent times out (60s wall-clock cap in v0)
-  - `500` if the agent fails in an unrecoverable way (rare)
+  - `503` `agent_unavailable` if the model provider is still unreachable after one retry (connection errors, timeouts, 429, 5xx). The message is honest and user-facing: *"I'm having trouble thinking right now. Give me a moment and try again."*
+  - `504` `turn_timeout` if the whole turn passes `TURN_TIMEOUT_SECONDS` (60s)
+  - `500` if the agent fails in an unrecoverable way (rare). A provider `400` lands here on purpose: it's a bug, not an outage
+  - In every failure case the user message stays, the turn is marked `failed`, and a `turn_end` event records the error
 
 The frontend disables the input box during the request; backend rejects double-submits via the idempotency key + conversation lock.
 

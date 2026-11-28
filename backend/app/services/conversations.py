@@ -1,7 +1,9 @@
+import asyncio
 import uuid
 from dataclasses import dataclass
 from time import perf_counter
 
+import openai
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +24,19 @@ class TurnConflictError(Exception):
     pass
 
 
+class AgentUnavailableError(Exception):
+    """The model provider stayed unreachable (timeouts, rate limits, 5xx) after retrying."""
+
+
+class TurnTimeoutError(Exception):
+    """The whole turn ran past turn_timeout_seconds."""
+
+
+# Provider failures that are outages, not bugs. A 400 (bad request, bad schema) is a bug and
+# stays a 500 so it's noticed.
+PROVIDER_OUTAGES = (openai.APIConnectionError, openai.RateLimitError, openai.InternalServerError)
+
+
 @dataclass(frozen=True)
 class TurnResult:
     turn: AgentTurn
@@ -36,10 +51,12 @@ class ConversationService:
         session: AsyncSession,
         user_id: uuid.UUID,
         runner: AgentGraphRunner,
+        turn_timeout_seconds: float = 60.0,
     ) -> None:
         self.session = session
         self.user_id = user_id
         self.runner = runner
+        self.turn_timeout_seconds = turn_timeout_seconds
         self.conversations = ConversationRepository(session, user_id)
         self.turns = AgentTurnRepository(session, user_id)
         self.logs = DecisionLogRepository(session, user_id)
@@ -110,17 +127,24 @@ class ConversationService:
             await self.session.rollback()
             raise TurnConflictError("A conflicting turn already exists") from exc
 
+        # Plain values, read now: after a rollback the ORM objects are expired, and reloading an
+        # attribute outside an awaited call fails (MissingGreenlet) on the error path.
+        turn_id = turn.id
+        conversation_id = conversation.id
+        trigger_id = trigger.id if trigger else None
         initial: AgentState = {
             "user_id": self.user_id,
-            "conversation_id": conversation.id,
-            "turn_id": turn.id,
-            "trigger_message_id": trigger.id if trigger else None,
+            "conversation_id": conversation_id,
+            "turn_id": turn_id,
+            "trigger_message_id": trigger_id,
             "message": content.strip() if content else "",
             "cold_start": cold_start,
             "total_tokens": 0,
         }
         try:
-            final = await self.runner.run(initial, self.session)
+            final = await asyncio.wait_for(
+                self.runner.run(initial, self.session), timeout=self.turn_timeout_seconds
+            )
             response = await self.conversations.add_message(
                 conversation,
                 MessageRole.ASSISTANT,
@@ -146,16 +170,16 @@ class ConversationService:
             return TurnResult(turn, trigger, response)
         except Exception as exc:
             await self.session.rollback()
-            persisted_turn = await self.turns.get(turn.id)
+            persisted_turn = await self.turns.get(turn_id)
             if persisted_turn is not None:
                 persisted_turn.status = AgentTurnStatus.FAILED
                 persisted_turn.completed_at = utc_now()
                 persisted_turn.error_code = type(exc).__name__
                 persisted_turn.error_message = str(exc)[:1000]
                 await self.logs.append(
-                    persisted_turn.id,
-                    conversation.id,
-                    trigger.id if trigger else None,
+                    turn_id,
+                    conversation_id,
+                    trigger_id,
                     "turn",
                     "turn_end",
                     {
@@ -165,4 +189,10 @@ class ConversationService:
                     },
                 )
                 await self.session.commit()
+            if isinstance(exc, TimeoutError):
+                raise TurnTimeoutError(
+                    f"The turn took longer than {self.turn_timeout_seconds:.0f}s"
+                ) from exc
+            if isinstance(exc, PROVIDER_OUTAGES):
+                raise AgentUnavailableError(str(exc)) from exc
             raise

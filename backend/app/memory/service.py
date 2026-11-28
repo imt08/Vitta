@@ -1,6 +1,7 @@
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import date
 
 import httpx
 import openai
@@ -96,6 +97,7 @@ class MemoryService:
         confidence: float,
         source_message_id: uuid.UUID | None,
         supersedes: uuid.UUID | None = None,
+        due_on: date | None = None,
     ) -> MemoryWriteResult:
         """Write a memory, unless it repeats one the user already has.
 
@@ -117,7 +119,7 @@ class MemoryService:
                 None,
             )
             if exact is not None:
-                return await self._touch_duplicate(exact)
+                return await self._touch_duplicate(exact, due_on)
 
         vector: list[float] | None
         try:
@@ -130,7 +132,7 @@ class MemoryService:
             # A "replacement" that says the same thing as the memory it replaces (same
             # meaning, amounts and dates) is a repeat, not a change of mind.
             if similar is not None and (replaced is None or similar.id == replaced.id):
-                return await self._touch_duplicate(similar)
+                return await self._touch_duplicate(similar, due_on)
 
         memory = Memory(
             user_id=self.user_id,
@@ -140,6 +142,7 @@ class MemoryService:
             confidence=confidence,
             status=MemoryStatus.ACTIVE,
             embedding_status=EmbeddingStatus.PENDING,
+            due_on=due_on,
         )
         self.session.add(memory)
         await self.session.flush()
@@ -172,8 +175,10 @@ class MemoryService:
         await self.session.commit()
         return memory
 
-    async def _touch_duplicate(self, memory: Memory) -> MemoryWriteResult:
+    async def _touch_duplicate(self, memory: Memory, due_on: date | None) -> MemoryWriteResult:
         memory.last_referenced_at = utc_now()
+        if memory.due_on is None and due_on is not None:
+            memory.due_on = due_on  # the repeat named a date the original didn't
         await self.session.commit()
         return MemoryWriteResult(memory, "duplicate")
 

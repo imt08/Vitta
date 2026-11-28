@@ -179,6 +179,7 @@ class Memory(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "memories"
     __table_args__ = (
         Index("ix_memories_user_kind_status", "user_id", "kind", "status"),
+        Index("ix_memories_user_status_due", "user_id", "status", "due_on"),
         CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_memories_confidence"),
     )
 
@@ -204,6 +205,9 @@ class Memory(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         nullable=False,
     )
     qdrant_point_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    # For commitments: the India date the user said they'd do it ("on the 25th"), parsed in
+    # code. Lets the agent bring up commitments that are due soon without a notification system.
+    due_on: Mapped[date | None] = mapped_column(Date)
 
 
 class AgentTurn(UUIDPrimaryKeyMixin, Base):
