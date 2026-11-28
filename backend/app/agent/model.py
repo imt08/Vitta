@@ -9,7 +9,7 @@ from typing import Any, Protocol, cast
 
 from openai import AsyncOpenAI
 
-from app.agent.grounding import present_money
+from app.agent.grounding import amounts_in_text, present_money
 from app.agent.schemas import (
     ExtractionContext,
     GoalAction,
@@ -127,7 +127,8 @@ class OpenAIAgentModel:
         prompt = (
             "Plan only the deterministic tools needed to answer the user. Never invent a tool. "
             "Give each call's arguments as a JSON object string in `arguments_json`, using the "
-            "exact argument names from the tool's schema. At most 8 calls.\n\n"
+            "exact argument names from the tool's schema. Set optional arguments only to values "
+            "the user actually gave; otherwise leave them out. At most 8 calls.\n\n"
             f"Intent: {intent.value}\nMessage: {message}\n"
             f"Context summary: {_for_model(context, 6000)}\n"
             f"Available tools: {json.dumps(list(tool_schemas), default=str)[:12000]}"
@@ -157,8 +158,10 @@ class OpenAIAgentModel:
             "3. `goals`: savings goals the user states, meaning money they intend to build up "
             "or set aside for something (a trip, a house fund, an emergency fund). Give "
             '`target_amount_rupees` in whole rupees ("2 lakh" = 200000, "30k" = 30000) and '
-            "`target_date` as YYYY-MM-DD resolved against today; use null for anything not "
-            "stated. If it refers to one of the existing goals below, use action `update` "
+            "`target_date` as YYYY-MM-DD resolved against today (a day that has already "
+            'passed this month, like "the 25th" after the 25th, means next month); use null '
+            "only when no date is stated. If it refers to one of the existing goals below, "
+            "use action `update` "
             "with its id; otherwise `create`. A one-off purchase question is not a goal.\n\n"
             'A planned action with a date ("transfer ₹30,000 on the 25th") is a commitment, '
             "and also a goal update if it moves money toward an existing goal.\n\n"
@@ -170,7 +173,10 @@ class OpenAIAgentModel:
             f"User's latest message: {message}"
         )
         result = await self._parse(self.fast_model, prompt, MemoryExtraction)
-        return cast(ModelResult[MemoryExtraction], result)
+        extraction = fill_missing_goal_fields(
+            cast(MemoryExtraction, result.value), message, context.today
+        )
+        return ModelResult(extraction, result.usage)
 
     async def synthesize(
         self,
@@ -269,6 +275,40 @@ def _local_goal_date(text: str, today: date) -> date | None:
             return date(today.year, today.month, day)
         return date(today.year + today.month // 12, today.month % 12 + 1, day)
     return None
+
+
+def fill_missing_goal_fields(
+    extraction: MemoryExtraction, message: str, today: date
+) -> MemoryExtraction:
+    """Give goals the amount and date the user plainly stated when the model left them out.
+
+    Seen on the cheap model: "put ₹30,000 into my house fund on the 25th" came back with the
+    amount or the date null, so the goal reserved nothing and an ₹80,000 purchase was called
+    "comfortable" instead of "tight". Fixed phrasings are parsed deterministically here; a
+    field is only filled when the message states exactly one candidate value for it.
+    """
+    if not extraction.goals or all(
+        g.target_amount_rupees and g.target_date for g in extraction.goals
+    ):
+        return extraction
+    lowered = message.lower()
+    pattern = _local_goal(message, (), today)
+    amounts = {paise for _, paise in amounts_in_text(message)}
+    stated_rupees = (
+        pattern.target_amount_rupees
+        if pattern and pattern.target_amount_rupees
+        else (next(iter(amounts)) // 100 if len(amounts) == 1 else None)
+    )
+    stated_date = _local_goal_date(lowered, today)
+    goals = []
+    for goal in extraction.goals:
+        update: dict[str, object] = {}
+        if goal.target_amount_rupees is None and stated_rupees:
+            update["target_amount_rupees"] = stated_rupees
+        if goal.target_date is None and stated_date is not None:
+            update["target_date"] = stated_date.isoformat()
+        goals.append(goal.model_copy(update=update) if update else goal)
+    return extraction.model_copy(update={"goals": goals})
 
 
 def _local_goal(

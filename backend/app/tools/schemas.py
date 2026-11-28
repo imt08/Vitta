@@ -199,7 +199,11 @@ class PeriodComparison(ToolModel):
 
 class SimulatePurchaseInput(ToolModel):
     amount_paise: int = Field(gt=0)
-    purchase_date: date | None = None
+    purchase_date: date | None = Field(
+        default=None,
+        description="Only if the user says when they will buy. Leave null to check buying "
+        "today. Never copy a goal's or bill's date here.",
+    )
 
 
 class AffordabilityCheck(ToolModel):

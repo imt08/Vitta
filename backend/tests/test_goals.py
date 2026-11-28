@@ -5,8 +5,8 @@ from datetime import date
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.agent.model import LocalAgentModel
-from app.agent.schemas import ExtractionContext, GoalAction, GoalCandidate
+from app.agent.model import LocalAgentModel, fill_missing_goal_fields
+from app.agent.schemas import ExtractionContext, GoalAction, GoalCandidate, MemoryExtraction
 from app.db.base import Base
 from app.db.models import User
 from app.repositories.goals import GoalRepository
@@ -181,3 +181,33 @@ async def test_apply_cannot_update_another_users_goal(
     assert mine.action == "created"
     assert mine.goal.user_id == user.id
     assert theirs.goal.target_amount_paise == 20_000_000
+
+
+def test_missing_goal_date_is_filled_from_the_message() -> None:
+    extraction = MemoryExtraction(goals=[_candidate("house fund", 30000, None)])
+    filled = fill_missing_goal_fields(
+        extraction, "I'm going to put ₹30,000 into my house fund on the 25th.", TODAY
+    )
+    assert filled.goals[0].target_date == "2026-12-25"  # the 25th has passed on Nov 26
+
+
+def test_model_supplied_dates_and_dateless_messages_are_left_alone() -> None:
+    dated = MemoryExtraction(goals=[_candidate("trip", 200000, "2027-10-31")])
+    assert fill_missing_goal_fields(dated, "Europe trip by March", TODAY) == dated
+    undated = MemoryExtraction(goals=[_candidate("emergency fund", 100000, None)])
+    assert fill_missing_goal_fields(undated, "Build an emergency fund", TODAY) == undated
+
+
+def test_missing_goal_amount_is_filled_from_the_message() -> None:
+    extraction = MemoryExtraction(goals=[_candidate("house fund", None, "2026-12-25")])
+    filled = fill_missing_goal_fields(
+        extraction, "I'm going to put ₹30,000 into my house fund on the 25th.", TODAY
+    )
+    assert filled.goals[0].target_amount_rupees == 30000
+
+
+def test_ambiguous_amounts_are_not_guessed() -> None:
+    # Two different amounts and no goal phrase: code can't tell which one the goal is.
+    extraction = MemoryExtraction(goals=[_candidate("emergency fund", None, None)])
+    message = "My rent is ₹35,000 and I spend about ₹8,000 on food; I want an emergency fund."
+    assert fill_missing_goal_fields(extraction, message, TODAY) == extraction
