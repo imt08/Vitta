@@ -17,8 +17,8 @@ def rupees_to_paise(value: Decimal | int | str) -> int:
     return int(paise)
 
 
-def format_inr(paise: int) -> str:
-    """Format paise using Indian digit grouping."""
+def format_inr(paise: int, *, compact: bool = False) -> str:
+    """Format paise using Indian digit grouping. `compact` drops a zero paise part (₹35,000)."""
     if isinstance(paise, bool) or not isinstance(paise, int):
         raise TypeError("paise must be an integer")
 
@@ -38,4 +38,6 @@ def format_inr(paise: int) -> str:
     else:
         grouped = digits
 
+    if compact and remainder == 0:
+        return f"{sign}₹{grouped}"
     return f"{sign}₹{grouped}.{remainder:02d}"

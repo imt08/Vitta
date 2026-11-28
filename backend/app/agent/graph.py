@@ -6,6 +6,7 @@ from typing import NotRequired, TypedDict, cast
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agent.grounding import known_amounts, ungrounded_amounts
 from app.agent.model import AgentModel
 from app.agent.schemas import IntentKind
 from app.agent.tools import execute_tool
@@ -315,12 +316,26 @@ class AgentGraphRunner:
                 state.get("tool_results", []),
                 state["cold_start"],
             )
+            context = state["context"]
+            history = cast(list[dict[str, object]], context.get("messages", []))
+            # Amounts the reply may quote: tool data, goals, memories, and what the user said.
+            # Earlier assistant replies are excluded so one wrong figure can't vouch for itself.
+            known = known_amounts(
+                [
+                    [item.get("result") for item in state.get("tool_results", [])],
+                    context.get("goals", []),
+                    context.get("memories", []),
+                    state["message"],
+                    [m.get("content") for m in history if m.get("role") == "user"],
+                ]
+            )
             await log(
                 state,
                 "synthesize_response",
                 "response_synthesized",
                 {
                     "response_length": len(result.value),
+                    "ungrounded_amounts": ungrounded_amounts(result.value, known),
                     "llm_input_tokens": result.usage.input_tokens,
                     "llm_output_tokens": result.usage.output_tokens,
                     "tool_results_used": [

@@ -49,6 +49,10 @@ from evals.scenario import KnownGaps, Scenario, load_scenarios
 
 RESULTS_DIR = Path(__file__).parent / "results"
 
+# Applied to every turn and opener unless a scenario overrides the key. A wrong rupee amount
+# is never acceptable, so this doesn't rely on each scenario remembering to ask for it.
+DEFAULT_TURN_CHECKS: dict[str, Any] = {"amounts_grounded": True}
+
 
 class InMemoryVectorStore:
     """Cosine-similarity store with the same contract as `QdrantMemoryStore`."""
@@ -201,13 +205,14 @@ async def run_persona(
                         observed = TurnObservation(error="opener generation failed")
                     else:
                         observed = await _observe(session, user.id, opener)
-                    failures = run_turn_checks(observed, spec.opener_expect)
+                    opener_expect = {**DEFAULT_TURN_CHECKS, **spec.opener_expect}
+                    failures = run_turn_checks(observed, opener_expect)
                     outcomes.append(
                         Outcome(
                             **base,
                             label="opener",
                             user="(cold start)",
-                            **_judge(failures, spec.opener_known_gaps, spec.opener_expect),
+                            **_judge(failures, spec.opener_known_gaps, opener_expect),
                             **_observed_fields(observed, elapsed),
                         )
                     )
@@ -216,7 +221,11 @@ async def run_persona(
                     await session.commit()
 
                 for index, turn in enumerate(spec.turns, start=1):
-                    expect = {**turn.expect, **(turn.expect_openai if real_model else {})}
+                    expect = {
+                        **DEFAULT_TURN_CHECKS,
+                        **turn.expect,
+                        **(turn.expect_openai if real_model else {}),
+                    }
                     started = perf_counter()
                     try:
                         result = await service.run_turn(

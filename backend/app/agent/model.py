@@ -9,6 +9,7 @@ from typing import Any, Protocol, cast
 
 from openai import AsyncOpenAI
 
+from app.agent.grounding import present_money
 from app.agent.schemas import (
     GoalAction,
     GoalCandidate,
@@ -23,8 +24,18 @@ from app.agent.schemas import (
     ToolPlan,
 )
 from app.domain.enums import MemoryKind
+from app.domain.money import format_inr
 
 SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system_v0.1.md").read_text(encoding="utf-8")
+
+# Sent with every synthesis call. Amounts arrive pre-formatted (see app/agent/grounding.py) and
+# the reply is checked afterwards, so any amount not in the data is flagged in the decision log.
+MONEY_RULES = (
+    "Money rules (strict): every amount in the data is already in rupees, in fields ending "
+    '"_inr" or inside text. Quote amounts exactly as written there. Never convert, rescale, '
+    "add, subtract or estimate amounts yourself. If the figure you need isn't in the data, say "
+    "what you can't tell rather than working it out."
+)
 
 
 class AgentModel(Protocol):
@@ -57,6 +68,11 @@ class AgentModel(Protocol):
     async def embed(self, text: str) -> list[float]: ...
 
     async def close(self) -> None: ...
+
+
+def _for_model(value: object, limit: int) -> str:
+    """JSON for a prompt, with every paise amount already formatted as rupees in code."""
+    return json.dumps(present_money(value), default=str, ensure_ascii=False)[:limit]
 
 
 def _usage(response: Any) -> ModelUsage:
@@ -113,7 +129,7 @@ class OpenAIAgentModel:
             "Give each call's arguments as a JSON object string in `arguments_json`, using the "
             "exact argument names from the tool's schema. At most 8 calls.\n\n"
             f"Intent: {intent.value}\nMessage: {message}\n"
-            f"Context summary: {json.dumps(context, default=str)[:6000]}\n"
+            f"Context summary: {_for_model(context, 6000)}\n"
             f"Available tools: {json.dumps(list(tool_schemas), default=str)[:12000]}"
         )
         result = await self._parse(self.heavy_model, prompt, LLMToolPlan)
@@ -141,7 +157,7 @@ class OpenAIAgentModel:
             'A planned action with a date ("transfer ₹30,000 on the 25th") is a commitment, '
             "and also a goal update if it moves money toward an existing goal.\n\n"
             f"Today: {today.isoformat()}\n"
-            f"Existing active goals: {json.dumps(list(active_goals), default=str)}\n"
+            f"Existing active goals: {_for_model(list(active_goals), 4000)}\n"
             f"Message: {message}"
         )
         result = await self._parse(self.fast_model, prompt, MemoryExtraction)
@@ -156,10 +172,10 @@ class OpenAIAgentModel:
         cold_start: bool,
     ) -> ModelResult[str]:
         prompt = (
-            f"{SYSTEM_PROMPT}\n\n"
+            f"{SYSTEM_PROMPT}\n\n{MONEY_RULES}\n\n"
             f"Cold start: {cold_start}\nIntent: {intent.value}\nUser message: {message}\n"
-            f"Context: {json.dumps(context, default=str)[:10000]}\n"
-            f"Tool results: {json.dumps(tool_results, default=str)[:16000]}"
+            f"Context: {_for_model(context, 10000)}\n"
+            f"Tool results: {_for_model(tool_results, 16000)}"
         )
         response = await self.client.responses.create(model=self.heavy_model, input=prompt)
         text = response.output_text.strip()
@@ -271,7 +287,7 @@ def _local_goal(
 
 
 def _format_inr(paise: int) -> str:
-    return f"₹{paise / 100:,.2f}"
+    return format_inr(paise, compact=True)
 
 
 class LocalAgentModel:

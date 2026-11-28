@@ -10,6 +10,8 @@ uv run python -m evals.run savings_then_purchase --persona A
 uv run python -m evals.run --strict               # also fail when a known gap starts passing
 ```
 
+Every turn and opener also gets `amounts_grounded: true` by default (see `DEFAULT_TURN_CHECKS` in [run.py](run.py)): any rupee amount in a reply that does not match the data fails the turn.
+
 Each persona run uses a fresh in-memory SQLite database and an in-memory vector store, so only `--model openai` calls anything external. Results are saved to `evals/results/` (gitignored) unless you pass `--no-save`.
 
 ## Outcomes

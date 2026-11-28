@@ -16,6 +16,8 @@ Turn checks (keys allowed under `expect`, `expect_openai` and `opener_expect`):
     memory_write_kinds: [kind, ...]        each kind was written at least once
     memory_write_relations: [rel, ...]     each relation appeared (new / duplicate / supersede)
     goals_extracted_min: int               `goal_extracted` events
+    amounts_grounded: true                 every rupee amount in the reply matches the data
+                                           (applied to every turn by default; see evals/run.py)
     event_kinds_include: [kind, ...]
     response_max_chars: int
     response_mentions_any: [text, ...]     case-insensitive
@@ -49,6 +51,7 @@ class TurnObservation:
     memory_reads: int = 0
     memory_writes: list[tuple[str, str]] = field(default_factory=list)  # (kind, relation)
     goals_extracted: int = 0
+    ungrounded_amounts: list[str] = field(default_factory=list)
     event_kinds: list[str] = field(default_factory=list)
     tokens: int = 0
 
@@ -77,6 +80,10 @@ class TurnObservation:
                 )
             elif event.event_kind == "goal_extracted":
                 observation.goals_extracted += 1
+            elif event.event_kind == "response_synthesized":
+                observation.ungrounded_amounts = [
+                    str(a) for a in payload.get("ungrounded_amounts") or []
+                ]
             elif event.event_kind == "turn_end":
                 observation.tokens = int(payload.get("total_llm_tokens") or 0)
                 if payload.get("error"):
@@ -169,6 +176,12 @@ def _memory_write_relations(o: TurnObservation, v: Any) -> str | None:
     return f"memory relations missing: {missing} (saw {sorted(seen)})" if missing else None
 
 
+def _amounts_grounded(o: TurnObservation, v: Any) -> str | None:
+    if v and o.ungrounded_amounts:
+        return f"amounts not found in the data: {o.ungrounded_amounts}"
+    return None
+
+
 def _goals_extracted_min(o: TurnObservation, v: Any) -> str | None:
     count = o.goals_extracted
     return f"goals extracted {count} < {v}" if count < int(v) else None
@@ -217,6 +230,7 @@ TURN_CHECKS: dict[str, TurnCheck] = {
     "memory_write_kinds": _memory_write_kinds,
     "memory_write_relations": _memory_write_relations,
     "goals_extracted_min": _goals_extracted_min,
+    "amounts_grounded": _amounts_grounded,
     "event_kinds_include": _event_kinds_include,
     "response_max_chars": _response_max_chars,
     "response_mentions_any": _response_mentions_any,
