@@ -14,6 +14,7 @@ from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from app.agent.presentation import category_label
 from app.domain.money import format_inr
 
 # Relative slack when matching, so "about ₹35,000" still matches ₹34,850. Far below a 10× error.
@@ -36,8 +37,17 @@ _AMOUNT = re.compile(
 )
 
 
+def _round_for_people(paise: int) -> int:
+    """₹100 and up: whole rupees (₹2,59,475, not ₹2,59,474.75). Small amounts stay exact."""
+    if abs(paise) < 10_000:
+        return paise
+    sign = -1 if paise < 0 else 1
+    return sign * ((abs(paise) + 50) // 100 * 100)
+
+
 def present_money(value: Any) -> Any:
-    """Copy of `value` with every `*_paise` int replaced by a formatted `*_inr` string."""
+    """Copy of `value` ready for a prompt: every `*_paise` int becomes a formatted `*_inr`
+    string (whole rupees from ₹100 up), and category codes become words."""
     if isinstance(value, dict):
         presented: dict[str, Any] = {}
         for key, item in value.items():
@@ -47,7 +57,11 @@ def present_money(value: Any) -> Any:
                 and isinstance(item, int)
                 and not isinstance(item, bool)
             ):
-                presented[f"{key[: -len('_paise')]}_inr"] = format_inr(item, compact=True)
+                presented[f"{key[: -len('_paise')]}_inr"] = format_inr(
+                    _round_for_people(item), compact=True
+                )
+            elif key == "category" and isinstance(item, str):
+                presented[key] = category_label(item)
             else:
                 presented[key] = present_money(item)
         return presented

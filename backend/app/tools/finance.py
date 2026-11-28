@@ -30,6 +30,7 @@ from app.tools.schemas import (
     NewMerchantHighSpend,
     PeriodComparison,
     RecurringCharge,
+    SavingsRoom,
     SimulatePurchaseInput,
     SmallRecurringDrainTotal,
     SpendingAnalysis,
@@ -650,4 +651,83 @@ async def simulate_purchase(
         headroom_after_purchase_paise=headroom,
         verdict=verdict,
         reasoning_blocks=reasoning,
+    )
+
+
+INCOME_CATEGORIES = ("salary", "freelance_income")
+
+
+async def estimate_savings_room(
+    user_id: uuid.UUID,
+    _input: EmptyInput,
+    session: AsyncSession,
+    *,
+    as_of: date | None = None,
+) -> SavingsRoom:
+    """How much of this month's money can realistically be saved, computed entirely in code.
+
+    income credited this month - spent so far - bills still due before month end
+    - expected everyday (non-recurring) spending for the remaining days = room before goals;
+    minus this month's goal contributions = room after goals.
+    """
+    today = as_of or today_ist()
+    month_start = _start_of_month(today)
+    month_end = _add_months(today, 1) - timedelta(days=1)
+    days_left = (month_end - today).days
+
+    start, end_exclusive = _utc_bounds(month_start, today)
+    income_rows = (
+        await session.scalars(
+            select(Transaction).where(
+                Transaction.user_id == user_id,
+                Transaction.amount_paise > 0,
+                Transaction.category.in_(INCOME_CATEGORIES),
+                Transaction.occurred_at >= start,
+                Transaction.occurred_at < end_exclusive,
+            )
+        )
+    ).all()
+    income = sum(row.amount_paise for row in income_rows)
+    spent = sum(
+        -row.amount_paise for row in await _spending_rows(user_id, session, month_start, today)
+    )
+
+    # Bills still to come this month: tomorrow through the last day (today's may have gone out).
+    bills_due = 0
+    if days_left > 0:
+        bills_start, bills_end = _utc_bounds(today + timedelta(days=1), month_end)
+        due_rows = await session.scalars(
+            select(Bill).where(
+                Bill.user_id == user_id,
+                Bill.next_expected_at >= bills_start,
+                Bill.next_expected_at < bills_end,
+            )
+        )
+        bills_due = sum(bill.amount_paise for bill in due_rows.all())
+
+    # Everyday spending: the last three complete months' non-recurring spend, per day.
+    history_start = _add_months(month_start, -3)
+    history = await _spending_rows(user_id, session, history_start, month_start - timedelta(days=1))
+    everyday_total = sum(-row.amount_paise for row in history if not row.is_recurring)
+    history_days = (month_start - history_start).days
+    expected_everyday = round(everyday_total / history_days * days_left) if history_days else 0
+
+    room = income - spent - bills_due - expected_everyday
+    goals = await _goal_buffer(user_id, session, today)
+    notes: list[str] = []
+    if income == 0:
+        notes.append("No salary or freelance income has been credited yet this month.")
+    if room < 0:
+        notes.append("This month's committed and expected spending is more than its income.")
+    return SavingsRoom(
+        month=month_start.strftime("%Y-%m"),
+        days_left_in_month=days_left,
+        income_this_month_paise=income,
+        spent_so_far_paise=spent,
+        bills_still_due_paise=bills_due,
+        expected_everyday_spending_paise=expected_everyday,
+        room_before_goals_paise=room,
+        goal_contributions_due_paise=goals,
+        room_after_goals_paise=room - goals,
+        notes=notes,
     )

@@ -139,6 +139,14 @@ PeriodComparison:
 
 **Used by:** Flow 3 follow-ups.
 
+### `estimate_savings_room(user_id) → SavingsRoom` *(added in Step 6)*
+
+"How much can I realistically save this month?" Everything computed in code for the current India month: income credited so far (salary, freelance), minus spending so far, bills still due between tomorrow and month end, and expected everyday (non-recurring) spending for the remaining days from the last three months' daily average. That gives `room_before_goals`; minus this month's goal contributions gives `room_after_goals`. `notes` flags no income yet, or a negative room.
+
+**Why it exists:** without it the model either did this arithmetic itself or quoted a nearby figure (the bills total) as the savings amount.
+
+**Also (Step 4 follow-up):** the agent-facing `get_upcoming_bills` returns `UpcomingBillsReport` (the bills plus a code-computed `total_paise`).
+
 ### `simulate_purchase(user_id, amount_paise, date=today) → AffordabilityCheck`
 
 The Flow 2 workhorse. Combines balance, upcoming bills, and goals into a single check.

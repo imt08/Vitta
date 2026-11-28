@@ -87,3 +87,36 @@ def test_known_gap_must_name_a_declared_check(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="not an expected check"):
         load_scenario(path)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "You spent **₹8,000** on food. Want a breakdown?",
+        "Here's the picture:\n- rent ₹35,000\n- SIP ₹15,000\nWant more?",
+        "1. Rent\n2. SIP\nWant more?",
+        "## Summary\nAll fine. Want more?",
+    ],
+)
+def test_markdown_is_flagged(reply: str) -> None:
+    failures = run_turn_checks(TurnObservation(response=reply), {"plain_text": True})
+    assert [key for key, _ in failures] == ["plain_text"]
+
+
+def test_plain_prose_with_hyphens_and_numbers_passes() -> None:
+    reply = "Your well-being matters: rent is ₹35,000 - fixed - and 3 bills are due. Want a look?"
+    assert run_turn_checks(TurnObservation(response=reply), {"plain_text": True}) == []
+
+
+@pytest.mark.parametrize(
+    ("reply", "ok"),
+    [
+        ("Want me to break that down by week?", True),
+        ('Should we look at "the weekend spike?"', True),
+        ("You're on track.", False),
+        ("Want a breakdown? Here's the total.", False),
+    ],
+)
+def test_ends_with_question(reply: str, ok: bool) -> None:
+    failures = run_turn_checks(TurnObservation(response=reply), {"ends_with_question": True})
+    assert (failures == []) is ok

@@ -214,6 +214,21 @@ class SimulatePurchaseInput(ToolModel):
     )
 
 
+class SavingsRoom(ToolModel):
+    """How much this month can realistically go to savings. Every part is computed in code."""
+
+    month: str  # YYYY-MM
+    days_left_in_month: int
+    income_this_month_paise: int
+    spent_so_far_paise: int
+    bills_still_due_paise: int
+    expected_everyday_spending_paise: int  # rest of the month, from the last 3 months' average
+    room_before_goals_paise: int
+    goal_contributions_due_paise: int
+    room_after_goals_paise: int
+    notes: list[str]
+
+
 class AffordabilityCheck(ToolModel):
     current_balance_paise: int
     committed_outflows_paise: int

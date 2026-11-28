@@ -12,7 +12,7 @@ sessions:
         expect:
           no_tool_errors: true
         expect_openai:
-          tools_include_any: [get_balance, get_upcoming_bills, analyze_spending, simulate_purchase]
+          tools_include_any: [estimate_savings_room]
           response_mentions_any: ["₹"]
           response_max_chars: 1200
 

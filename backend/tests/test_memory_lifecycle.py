@@ -7,7 +7,7 @@ from typing import cast
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.agent.model import AgentModel, fill_missing_completions
+from app.agent.model import AgentModel, fill_missing_commitment, fill_missing_completions
 from app.agent.schemas import MemoryCandidate, MemoryExtraction
 from app.db.base import Base
 from app.db.models import User
@@ -215,3 +215,36 @@ def test_completion_is_not_invented() -> None:
     # No "done" phrasing, or a done phrasing about something else: leave it alone.
     assert fill_missing_completions(nothing, "Is the house fund on track?", [commitment]) == nothing
     assert fill_missing_completions(nothing, "I paid the electricity bill", [commitment]) == nothing
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "I'm going to put ₹30,000 into my house fund on the 25th.",
+        "Got it. Remind me to actually transfer the ₹30,000 to my house fund on the 25th.",
+    ],
+)
+def test_a_plainly_stated_commitment_is_kept_when_the_model_misses_it(message: str) -> None:
+    kept = fill_missing_commitment(MemoryExtraction(), message)
+    assert [(c.kind, c.content) for c in kept.candidates] == [(MemoryKind.COMMITMENT, message)]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "If I buy it, I'll have less left for the trip.",
+        "Should I buy the MacBook?",
+        "Where did my money go?",
+    ],
+)
+def test_commitments_are_not_invented(message: str) -> None:
+    assert fill_missing_commitment(MemoryExtraction(), message) == MemoryExtraction()
+
+
+def test_an_extracted_commitment_is_not_doubled() -> None:
+    extracted = MemoryExtraction(
+        candidates=[
+            MemoryCandidate(kind=MemoryKind.COMMITMENT, content="Transfer ₹30,000", confidence=0.9)
+        ]
+    )
+    assert fill_missing_commitment(extracted, "I'm going to transfer ₹30,000") == extracted

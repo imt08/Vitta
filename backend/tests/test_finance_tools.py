@@ -12,6 +12,7 @@ from app.seed.service import seed_user
 from app.tools.finance import (
     analyze_spending,
     compare_periods,
+    estimate_savings_room,
     get_balance,
     get_transactions,
     get_upcoming_bills,
@@ -202,6 +203,7 @@ def test_tool_registry_exposes_strict_input_schemas() -> None:
         "get_goals",
         "analyze_spending",
         "compare_periods",
+        "estimate_savings_room",
         "simulate_purchase",
     }
     schema = FINANCE_TOOLS["simulate_purchase"].openai_schema()
@@ -219,3 +221,36 @@ async def test_agent_facing_bills_tool_includes_a_code_computed_total(seeded_ses
     assert report.bills == bills
     assert report.total_paise == sum(bill.amount_paise for bill in bills) > 0
     assert FINANCE_TOOLS["get_upcoming_bills"].handler is upcoming_bills_report
+
+
+async def test_savings_room_adds_up_and_counts_only_this_months_bills(seeded_session) -> None:
+    session, user, _, _ = seeded_session
+    room = await estimate_savings_room(user.id, EmptyInput(), session, as_of=AS_OF)
+
+    assert room.month == "2026-09"
+    assert room.days_left_in_month == 15
+    assert room.income_this_month_paise == rupees_to_paise(140000)  # persona A's salary on the 1st
+    assert room.room_before_goals_paise == (
+        room.income_this_month_paise
+        - room.spent_so_far_paise
+        - room.bills_still_due_paise
+        - room.expected_everyday_spending_paise
+    )
+    assert room.room_after_goals_paise == (
+        room.room_before_goals_paise - room.goal_contributions_due_paise
+    )
+    # Only bills between tomorrow and the 30th; next month's rent on the 5th is not this month's.
+    upcoming = await get_upcoming_bills(
+        user.id, UpcomingBillsInput(horizon_days=30), session, as_of=AS_OF
+    )
+    this_month = [b for b in upcoming if AS_OF < b.next_expected_at.date() <= date(2026, 9, 30)]
+    assert room.bills_still_due_paise == sum(b.amount_paise for b in this_month)
+    assert FINANCE_TOOLS["estimate_savings_room"].handler is estimate_savings_room
+
+
+async def test_savings_room_on_the_last_day_expects_nothing_more(seeded_session) -> None:
+    session, user, _, _ = seeded_session
+    room = await estimate_savings_room(user.id, EmptyInput(), session, as_of=date(2026, 9, 30))
+    assert room.days_left_in_month == 0
+    assert room.bills_still_due_paise == 0
+    assert room.expected_everyday_spending_paise == 0

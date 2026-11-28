@@ -51,7 +51,11 @@ RESULTS_DIR = Path(__file__).parent / "results"
 
 # Applied to every turn and opener unless a scenario overrides the key. A wrong rupee amount
 # is never acceptable, so this doesn't rely on each scenario remembering to ask for it.
-DEFAULT_TURN_CHECKS: dict[str, Any] = {"amounts_grounded": True}
+DEFAULT_TURN_CHECKS: dict[str, Any] = {
+    "amounts_grounded": True,
+    "plain_text": True,  # the app shows replies as plain text, so markdown leaks through
+    "ends_with_question": True,  # product.md: one offered next step, every reply
+}
 
 
 class InMemoryVectorStore:
@@ -96,8 +100,12 @@ def build_model(kind: str, profile: str | None) -> tuple[AgentModel, str]:
         settings.embedding_dimensions,
         settings.llm_timeout_seconds,
         settings.llm_max_retries,
+        prompt_version=settings.prompt_version,
     )
-    label = f"openai/{settings.model_profile} ({settings.heavy_model} + {settings.fast_model})"
+    label = (
+        f"openai/{settings.model_profile} ({settings.heavy_model} + {settings.fast_model}, "
+        f"prompt {settings.prompt_version})"
+    )
     return model, label
 
 

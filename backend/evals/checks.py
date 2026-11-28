@@ -18,6 +18,8 @@ Turn checks (keys allowed under `expect`, `expect_openai` and `opener_expect`):
     goals_extracted_min: int               `goal_extracted` events
     memories_archived_min: int             commitments archived as done (`memory_archived`)
     amounts_grounded: true                 every rupee amount in the reply matches the data
+    plain_text: true                       no markdown (bold, headings, bullet or numbered lists)
+    ends_with_question: true               the reply ends by offering one next step as a question
                                            (applied to every turn by default; see evals/run.py)
     event_kinds_include: [kind, ...]
     response_max_chars: int
@@ -32,6 +34,7 @@ Session checks (keys allowed under `after.expect`), evaluated against the databa
     active_memory_kinds: [kind, ...]       at least one active memory of each kind
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -180,6 +183,19 @@ def _memory_write_relations(o: TurnObservation, v: Any) -> str | None:
     return f"memory relations missing: {missing} (saw {sorted(seen)})" if missing else None
 
 
+_MARKDOWN = re.compile(r"\*\*|__|^\s*(?:#{1,6}\s|[-*•]\s|\d+[.)]\s)", re.MULTILINE)
+
+
+def _plain_text(o: TurnObservation, v: Any) -> str | None:
+    found = _MARKDOWN.findall(o.response)
+    return f"markdown in reply: {sorted(set(m.strip() for m in found))}" if v and found else None
+
+
+def _ends_with_question(o: TurnObservation, v: Any) -> str | None:
+    tail = o.response.rstrip().rstrip('"”’)').rstrip()
+    return "reply does not end with a question" if v and not tail.endswith("?") else None
+
+
 def _amounts_grounded(o: TurnObservation, v: Any) -> str | None:
     if v and o.ungrounded_amounts:
         return f"amounts not found in the data: {o.ungrounded_amounts}"
@@ -241,6 +257,8 @@ TURN_CHECKS: dict[str, TurnCheck] = {
     "goals_extracted_min": _goals_extracted_min,
     "memories_archived_min": _memories_archived_min,
     "amounts_grounded": _amounts_grounded,
+    "plain_text": _plain_text,
+    "ends_with_question": _ends_with_question,
     "event_kinds_include": _event_kinds_include,
     "response_max_chars": _response_max_chars,
     "response_mentions_any": _response_mentions_any,

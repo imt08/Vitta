@@ -136,14 +136,19 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - **Exit check:** tests cover retry success, retry failure, timeout and due-date parsing.
 
 #### Step 6 — Prompt v0.2
-- [ ] Run the full eval suite against OpenAI and read every response.
-- [ ] Write `prompts/system_v0.2.md` against [product.md § Tonal stance](product.md#tonal-stance):
+- [x] Run the full eval suite against OpenAI and read every response.
+- [x] Write `prompts/system_v0.2.md` against [product.md § Tonal stance](product.md#tonal-stance):
   - Reassure, be honest, ground the answer in goals.
   - One paragraph and one offered next step; no bullets in default replies.
   - Briefly acknowledge newly saved commitments.
   - Name the goal when an affordability verdict touches it.
   - Never quote a balance from memory; balances come from tools only.
-- [ ] Pass the system prompt as `instructions` on the Responses API rather than prepending it to the input. Bump `prompt_version` to `v0.2` and add it to the `turn_start` payload.
+- [x] Pass the system prompt as `instructions` on the Responses API rather than prepending it to the input. Bump `prompt_version` to `v0.2` and add it to the `turn_start` payload.
+- [x] Presentation in code: markdown is stripped from replies (`markdown_removed` logged), category codes reach the model as words, amounts from ₹100 up as whole rupees ([presentation.py](../backend/app/agent/presentation.py)).
+- [x] Evals check `plain_text` and `ends_with_question` on every turn; the summary line shows the prompt version.
+- [x] New tool `estimate_savings_room` ("how much can I save this month"), because without it the model either did the arithmetic or quoted the wrong figure (bills as savings).
+- [x] Code backstops for plainly stated commitments the extractor misses.
+- [x] Goals carry a code-computed `days_until_target`; the intent classifier gets definitions; the planner gets tool-choice hints.
 - **Exit check:** all 5 personas give a specific, non-obvious opener. Every eval passes against OpenAI. Record token costs per turn.
 
 #### Step 7 — Inspector list view
@@ -213,6 +218,10 @@ These are in the steps above but aren't essential to the v0 goal. If one turns i
 ## 7. Decisions and deviations log
 
 Append new entries at the top. Format: date, decision, why, and which design doc was affected.
+
+- **2026-11-28** — Presentation is code's job: markdown is stripped from replies, category codes become words, amounts are rounded to whole rupees before the model sees them. *Why:* even told "no markdown", the cheap model bolded nearly every number, and the app renders plain text. *Docs:* [03](design/03_agent.md).
+- **2026-11-28** — Deterministic backstops around the extractor: when the user plainly states an amount, a date, a commitment ("I'm going to…", "remind me to…") or a completion ("I've transferred…") and the model misses it, code fills it in. Strong phrasings only; "I'll" is deliberately excluded. *Why:* small models dropped these intermittently, and each miss flipped an affordability answer or lost a commitment. *Docs:* [04](design/04_memory.md).
+- **2026-11-28** — New tool `estimate_savings_room`. *Why:* "how much can I save this month" needs arithmetic, and without a tool the model either computed it (flagged) or quoted the bills total as savings (unflagged, and wrong). *Docs:* [05](design/05_tools.md).
 n- **2026-11-28** — When the per-turn tool limit is hit, the reply is told to say plainly what it could not check, instead of 03_agent.md's canned "I got tangled up" message. *Why:* a canned message throws away the checks that did run; an honest partial answer is more useful and still honest. Exact repeat calls are dropped in code. *Docs:* [03](design/03_agent.md).
 
 - **2026-11-27** — Two OpenAI model profiles, both using only models on the data-sharing free list: `cheap` (gpt-5.4-nano + gpt-5-nano, the default for development and tests) and `quality` (gpt-5.4 + gpt-5.4-mini, for evaluating the product). gpt-5.5 dropped as a default because it isn't free. *Why:* keep building cost near zero and spend the better models only on judging the product. Details, free list and prices: [models.md](models.md).
@@ -270,3 +279,4 @@ One line per finished step: what was done, and what's open.
 - **2026-11-28** — Step 4 done: the planner sees the results of its first round and can plan a second (max 2 rounds, 8 calls; exact repeats dropped; limit logged and passed to the reply), and `search_memories` is a tool. 96 tests pass; local evals 36/36. Cheap profile: 28 PASS · 8 FAIL; Priya Thursday passes (purchase checked, Monday commitment recalled). Costs: a full run went from ~159K to ~297K tokens (the second planning round). Fine on cheap (2.5M/day free), but a full **quality** run may slightly exceed the 250K/day free big-model allowance. New flake: an identical repeated plan was marked "supersede" instead of "duplicate". Next: fix that, then give tools totals (the recurring ₹53,149 bill sum), then Step 5.
 - **2026-11-28** — Follow-ups to Step 4: a reworded repeat of the same plan (same meaning, amounts and dates) is now a duplicate, not a supersede, and a different date still supersedes. The agent-facing `get_upcoming_bills` returns the bills plus a code-computed `total_paise`. Cheap profile on Priya + affordability + openers: no amount flags left (was ₹53,149, ₹26,900, ₹82,000). Still open for Step 6: opener length and ending with a question, naming a relevant goal (Europe trip). Cheap-model gaps: sometimes malformed tool arguments (caught and logged), sometimes no memory extracted at all. Next: Step 5.
 - **2026-11-28** — Step 5 done. OpenAI calls time out after 30s with one retry; outages return an honest 503, a turn over 60s returns 504, and both mark the turn failed. Every "today" is the India date (fixed UTC+05:30). Commitments get `due_on` (parsed in code: "tomorrow", "in 3 days", "on the 25th"…), and commitments due within ±7 days are always in context with `days_until_due` computed in code. Found and fixed on the way: failed turns crashed the eval harness (`MissingGreenlet` after rollback; the service had the same latent pattern), and the cheap model sometimes missed "I've transferred…" (code backstop added). 121 tests pass; local evals 36/36. Cheap profile: 26 PASS · 10 FAIL, no turn timeouts, every remaining fail is prompt or cheap-model quality (Step 6). Next: Step 6.
+- **2026-11-28** — Step 6 done (prompt v0.2). Two traps found on the way: the cheap model ignores most presentation rules (fixed in code), and `PROMPT_VERSION=v0.1` in `backend/.env.local` silently overrode the new default, so the first two "v0.2" quality runs actually ran v0.1 (eval output now names the prompt version). With v0.2 really loaded: quality profile 34/36 on the full suite, both failures then fixed and re-verified (Priya 7/7: savings room computed by the new tool, Thursday recalls the house fund unprompted, MacBook "doable, but tight… ₹4,051 left"). All 5 openers: two specific observations, at least one pattern, an open question. Cheap profile 32/36 (was 7/36), remaining fails are small-model memory flakes. Tokens: ~6–10K per turn on quality, ~190–200K per full quality run, so more than one full quality run a day exceeds the 250K free big-model tokens. 142 tests pass. **To do (user): delete `PROMPT_VERSION=` from `backend/.env.local`.** Next: Step 7.

@@ -28,7 +28,14 @@ from app.agent.schemas import (
 from app.domain.enums import MemoryKind
 from app.domain.money import format_inr
 
-SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "system_v0.1.md").read_text(encoding="utf-8")
+PROMPTS_DIR = Path(__file__).parent / "prompts"
+DEFAULT_PROMPT_VERSION = "v0.2"
+
+
+def load_system_prompt(version: str) -> str:
+    """The versioned system prompt file, e.g. prompts/system_v0.2.md."""
+    return (PROMPTS_DIR / f"system_{version}.md").read_text(encoding="utf-8")
+
 
 # Sent with every synthesis call. Amounts arrive pre-formatted (see app/agent/grounding.py) and
 # the reply is checked afterwards, so any amount not in the data is flagged in the decision log.
@@ -41,6 +48,9 @@ MONEY_RULES = (
 
 
 class AgentModel(Protocol):
+    # Which system prompt produced the replies; logged on every turn for comparisons.
+    prompt_version: str
+
     async def classify(self, message: str) -> ModelResult[IntentDecision]: ...
 
     async def plan_tools(
@@ -96,7 +106,10 @@ class OpenAIAgentModel:
         timeout_seconds: float = 30.0,
         max_retries: int = 1,
         http_client: httpx.AsyncClient | None = None,  # tests inject a fake transport
+        prompt_version: str = DEFAULT_PROMPT_VERSION,
     ) -> None:
+        self.prompt_version = prompt_version
+        self.system_prompt = load_system_prompt(prompt_version)
         # The SDK default is a 10-minute timeout with 2 retries, so one stuck request froze a
         # turn for minutes. The SDK retries timeouts, connection errors, 408/409/429 and 5xx
         # with exponential back-off; anything still failing surfaces as an OpenAIError.
@@ -123,8 +136,14 @@ class OpenAIAgentModel:
 
     async def classify(self, message: str) -> ModelResult[IntentDecision]:
         prompt = (
-            "Classify this finance-companion message into exactly one intent. "
-            "Use clarification only when the request is genuinely ambiguous.\n\n"
+            "Classify this finance-companion message into exactly one intent:\n"
+            "- affordability_check: whether they can or should buy, spend on or commit to "
+            'something ("can I afford", "should I buy", "is it OK to spend").\n'
+            "- spending_review: where their money went or how much they spent.\n"
+            "- goal_mention: they state or change a savings goal or plan.\n"
+            "- memory_query: what you remember about them.\n"
+            "- general_question: anything else about their money.\n"
+            "- clarification: only when the request is genuinely ambiguous.\n\n"
             f"Message: {message}"
         )
         result = await self._parse(self.fast_model, prompt, IntentDecision)
@@ -151,6 +170,19 @@ class OpenAIAgentModel:
             "Give each call's arguments as a JSON object string in `arguments_json`, using the "
             "exact argument names from the tool's schema. Set optional arguments only to values "
             "the user actually gave; otherwise leave them out. At most 8 calls.\n\n"
+            "Choosing tools:\n"
+            "- cold_start: analyze_spending (last_3_months) finds the patterns worth opening "
+            "with.\n"
+            "- How much was spent, or on what, in one period: analyze_spending for that window. "
+            "compare_periods only when the user compares two periods. get_transactions only "
+            "for individual transactions (a merchant, a date, the largest ones).\n"
+            "- Can I afford X: simulate_purchase with the amount. It already accounts for "
+            "balances, upcoming bills and goals, so add get_balance or get_upcoming_bills only "
+            "if the user asks about them specifically.\n"
+            "- How much can I save this month: estimate_savings_room. It already accounts for "
+            "income, spending so far, bills still due and goals.\n"
+            "- Income or salary: get_transactions with category salary (or freelance_income).\n"
+            "- Something the user said before that isn't in the context: search_memories.\n\n"
             f"{follow_up}"
             f"Intent: {intent.value}\nMessage: {message}\n"
             f"Context summary: {_for_model(context, 6000)}\n"
@@ -186,8 +218,11 @@ class OpenAIAgentModel:
             "only when no date is stated. If it refers to one of the existing goals below, "
             "use action `update` "
             "with its id; otherwise `create`. A one-off purchase question is not a goal.\n\n"
-            'A planned action with a date ("transfer ₹30,000 on the 25th") is a commitment, '
-            "and also a goal update if it moves money toward an existing goal.\n\n"
+            "Something the user says they will do (\"I'm going to put ₹30,000 into my house "
+            'fund on the 25th", "remind me to transfer it on the 25th") is ALWAYS a '
+            "`commitment` candidate. If it also moves money toward a savings goal, record it "
+            "in `goals` as well: both, not one or the other. A request to be reminded is a "
+            "commitment.\n\n"
             f"Today: {context.today.isoformat()}\n"
             f"Existing active goals: {_for_model(list(context.active_goals), 3000)}\n"
             f"Existing memories: {_for_model(list(context.memories), 3000)}\n"
@@ -200,6 +235,7 @@ class OpenAIAgentModel:
             cast(MemoryExtraction, result.value), message, context.today
         )
         extraction = fill_missing_completions(extraction, message, context.memories)
+        extraction = fill_missing_commitment(extraction, message)
         return ModelResult(extraction, result.usage)
 
     async def synthesize(
@@ -210,13 +246,17 @@ class OpenAIAgentModel:
         tool_results: list[dict[str, object]],
         cold_start: bool,
     ) -> ModelResult[str]:
-        prompt = (
-            f"{SYSTEM_PROMPT}\n\n{MONEY_RULES}\n\n"
+        # The voice and rules go in `instructions`; the turn's data goes in `input`.
+        data = (
             f"Cold start: {cold_start}\nIntent: {intent.value}\nUser message: {message}\n"
             f"Context: {_for_model(context, 10000)}\n"
             f"Tool results: {_for_model(tool_results, 16000)}"
         )
-        response = await self.client.responses.create(model=self.heavy_model, input=prompt)
+        response = await self.client.responses.create(
+            model=self.heavy_model,
+            instructions=f"{self.system_prompt}\n\n{MONEY_RULES}",
+            input=data,
+        )
         text = response.output_text.strip()
         if not text:
             raise RuntimeError("The model returned an empty response")
@@ -313,6 +353,37 @@ def _local_goal_date(text: str, today: date) -> date | None:
             return date(today.year, today.month, day)
         return date(today.year + today.month // 12, today.month % 12 + 1, day)
     return None
+
+
+# Unambiguous only: "I'll"/"I will" also appear in hypotheticals ("if I buy it, I'll have less"),
+# and 04_memory.md prefers missing a memory to storing one the user didn't mean.
+_COMMITMENT_MARKERS = (
+    "i'm going to",
+    "i am going to",
+    "i plan to",
+    "i promised",
+    "remind me to",
+    "remind me on",
+)
+
+
+def fill_missing_commitment(extraction: MemoryExtraction, message: str) -> MemoryExtraction:
+    """Keep a plainly stated commitment the model left out.
+
+    Seen on gpt-5.4-mini: "I'm going to put ₹30,000 into my house fund on the 25th" came back
+    as a goal only, and "Remind me to transfer the ₹30,000 on the 25th" as nothing, so a later
+    conversation had nothing to recall. Explicit phrasings are kept as the user's own words.
+    """
+    lowered = message.lower()
+    if (
+        extraction.completed_memory_ids
+        or any(c.kind == MemoryKind.COMMITMENT for c in extraction.candidates)
+        or not any(marker in lowered for marker in _COMMITMENT_MARKERS)
+        or len(extraction.candidates) >= 3
+    ):
+        return extraction
+    kept = MemoryCandidate(kind=MemoryKind.COMMITMENT, content=message.strip(), confidence=0.7)
+    return extraction.model_copy(update={"candidates": [*extraction.candidates, kept]})
 
 
 def fill_missing_completions(
@@ -486,6 +557,8 @@ def _format_inr(paise: int) -> str:
 
 class LocalAgentModel:
     """Deterministic development model used when no OpenAI key is configured."""
+
+    prompt_version = "local-rules"
 
     def __init__(self, embedding_dimensions: int = 1536) -> None:
         self.embedding_dimensions = embedding_dimensions

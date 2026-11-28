@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     qdrant_api_key: str | None = None
     build_sha: str = "local"
     deployed_at: str | None = None
-    prompt_version: str = "v0.1"
+    prompt_version: str = "v0.2"
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )

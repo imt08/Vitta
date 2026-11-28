@@ -33,6 +33,10 @@ uv run python -m evals.run --model openai                      # cheap
 uv run python -m evals.run --model openai --profile quality -v # evaluate the product
 ```
 
+`PROMPT_VERSION` selects the system prompt file (`prompts/system_<version>.md`, default v0.2). Don't pin it in `.env.local` unless you mean to: a stale `PROMPT_VERSION=v0.1` there once made "v0.2" runs use v0.1. The eval summary line names the version.
+
+Typical usage on `quality`: about 6–10K tokens per turn, about 190–200K per full eval run. More than one full quality run a day goes past the 250K free big-model tokens.
+
 `AGENT_MODEL` and `AGENT_FAST_MODEL` override the profile if set. Leave them unset unless you're deliberately trying a specific model, and only use models from the free list above.
 
 The CI evals use neither: they run the deterministic `LocalAgentModel`, which needs no key and costs nothing.

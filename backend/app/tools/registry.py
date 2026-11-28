@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.tools.finance import (
     analyze_spending,
     compare_periods,
+    estimate_savings_room,
     get_balance,
     get_goals,
     get_transactions,
@@ -76,6 +77,14 @@ FINANCE_TOOLS = {
             "Compare category spending between two standard windows.",
             ComparePeriodsInput,
             compare_periods,
+        ),
+        ToolDefinition(
+            "estimate_savings_room",
+            "How much the user can realistically save this month: income credited so far, minus "
+            "spending so far, bills still due, expected everyday spending for the rest of the "
+            "month, and this month's goal contributions.",
+            EmptyInput,
+            estimate_savings_room,
         ),
         ToolDefinition(
             "simulate_purchase",

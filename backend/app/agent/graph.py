@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.grounding import known_amounts, ungrounded_amounts
 from app.agent.model import AgentModel, commitment_due_date
+from app.agent.presentation import to_plain_text
 from app.agent.schemas import ExtractionContext, IntentKind
 from app.agent.tools import execute_tool
 from app.db.models import Goal
@@ -77,12 +78,14 @@ def _extraction_context(state: "AgentState", today: date) -> ExtractionContext:
     )
 
 
-def _goal_context(goal: Goal) -> dict[str, object]:
+def _goal_context(goal: Goal, today: date) -> dict[str, object]:
     return {
         "id": str(goal.id),
         "description": goal.description,
         "target_amount_paise": goal.target_amount_paise,
         "target_date": goal.target_date.isoformat() if goal.target_date else None,
+        # Computed here so the model never does date arithmetic.
+        "days_until_target": (goal.target_date - today).days if goal.target_date else None,
         "progress_amount_paise": goal.progress_amount_paise,
     }
 
@@ -157,6 +160,7 @@ class AgentGraphRunner:
                 {
                     "cold_start": state["cold_start"],
                     "user_message_preview": state["message"][:200],
+                    "prompt_version": self.model.prompt_version,
                 },
                 round((perf_counter() - started) * 1000),
             )
@@ -207,7 +211,7 @@ class AgentGraphRunner:
                 "messages": [
                     {"role": message.role.value, "content": message.content} for message in history
                 ],
-                "goals": [_goal_context(goal) for goal in goals],
+                "goals": [_goal_context(goal, today) for goal in goals],
                 "memories": [
                     {
                         "id": str(item.memory.id),
@@ -453,7 +457,7 @@ class AgentGraphRunner:
                 # The reply in this same turn should know about the goal it just heard.
                 context = {
                     **context,
-                    "goals": [_goal_context(g) for g in await goal_repository.list_active()],
+                    "goals": [_goal_context(g, today) for g in await goal_repository.list_active()],
                 }
             return {
                 "context": context,
@@ -478,17 +482,19 @@ class AgentGraphRunner:
                 state.get("tool_results", []),
                 state["cold_start"],
             )
+            reply, markdown_removed = to_plain_text(result.value)
             context = state["context"]
             history = cast(list[dict[str, object]], context.get("messages", []))
-            # Amounts the reply may quote: tool data, goals, memories, and what the user said.
-            # Earlier assistant replies are excluded so one wrong figure can't vouch for itself.
+            # Amounts the reply may quote: tool data, goals, memories, and the conversation so
+            # far. Earlier replies count because each was checked in its own turn: a wrong
+            # figure is flagged where it first appears, so repeating it adds no new error.
             known = known_amounts(
                 [
                     [item.get("result") for item in state.get("tool_results", [])],
                     context.get("goals", []),
                     context.get("memories", []),
                     state["message"],
-                    [m.get("content") for m in history if m.get("role") == "user"],
+                    [m.get("content") for m in history],
                 ]
             )
             await log(
@@ -496,8 +502,9 @@ class AgentGraphRunner:
                 "synthesize_response",
                 "response_synthesized",
                 {
-                    "response_length": len(result.value),
-                    "ungrounded_amounts": ungrounded_amounts(result.value, known),
+                    "response_length": len(reply),
+                    "ungrounded_amounts": ungrounded_amounts(reply, known),
+                    "markdown_removed": markdown_removed,
                     "llm_input_tokens": result.usage.input_tokens,
                     "llm_output_tokens": result.usage.output_tokens,
                     "tool_results_used": [
@@ -509,7 +516,7 @@ class AgentGraphRunner:
                 round((perf_counter() - started) * 1000),
             )
             return {
-                "response": result.value,
+                "response": reply,
                 "total_tokens": state.get("total_tokens", 0) + result.usage.total_tokens,
             }
 
