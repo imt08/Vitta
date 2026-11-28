@@ -147,3 +147,40 @@ async def test_complete_archives_only_this_users_commitments(
     assert archived is not None and archived.status == MemoryStatus.ARCHIVED
     assert preference.memory.status == MemoryStatus.ACTIVE
     assert await mine.complete(commitment.memory.id) is None  # already archived
+
+
+async def test_a_replacement_that_says_the_same_thing_is_a_repeat(
+    services: tuple[AsyncSession, MemoryService, MemoryService],
+) -> None:
+    # Seen on the real model: the same plan, reworded, marked as superseding the original.
+    _, mine, _ = services
+    first = await mine.write(
+        MemoryKind.COMMITMENT, "Plans to put ₹30,000 into the house fund on 2026-12-25", 0.9, None
+    )
+    again = await mine.write(
+        MemoryKind.COMMITMENT,
+        "Will contribute ₹30,000 to my house fund on 2026-12-25",
+        0.9,
+        None,
+        supersedes=first.memory.id,
+    )
+    assert again.relation == "duplicate"
+    assert first.memory.status == MemoryStatus.ACTIVE
+
+
+async def test_a_changed_date_still_supersedes(
+    services: tuple[AsyncSession, MemoryService, MemoryService],
+) -> None:
+    _, mine, _ = services
+    first = await mine.write(
+        MemoryKind.COMMITMENT, "Put ₹30,000 into the house fund on 2026-12-25", 0.9, None
+    )
+    moved = await mine.write(
+        MemoryKind.COMMITMENT,
+        "Put ₹30,000 into the house fund on 2026-12-28",
+        0.9,
+        None,
+        supersedes=first.memory.id,
+    )
+    assert moved.relation == "supersede"
+    assert first.memory.status == MemoryStatus.SUPERSEDED

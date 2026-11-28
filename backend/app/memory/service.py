@@ -125,9 +125,11 @@ class MemoryService:
         except EMBEDDING_ERRORS:
             vector = None
 
-        if replaced is None and vector is not None:
+        if vector is not None:
             similar = await self._similar_memory(kind, content, vector)
-            if similar is not None:
+            # A "replacement" that says the same thing as the memory it replaces (same
+            # meaning, amounts and dates) is a repeat, not a change of mind.
+            if similar is not None and (replaced is None or similar.id == replaced.id):
                 return await self._touch_duplicate(similar)
 
         memory = Memory(
@@ -180,20 +182,29 @@ class MemoryService:
     ) -> Memory | None:
         """An active memory of the same kind that says the same thing in other words.
 
-        Memories naming different amounts are never duplicates, however similar the wording:
-        "₹1,00,000 buffer" must not be swallowed by "₹50,000 buffer".
+        Memories naming different amounts or dates are never duplicates, however similar the
+        wording: "₹1,00,000 buffer" must not be swallowed by "₹50,000 buffer".
         """
         try:
             matches = await self.vector_store.search(self.user_id, vector, 3)
         except EMBEDDING_ERRORS:
             return None
         scores = {match.memory_id: match.score for match in matches}
-        amounts = {paise for _, paise in amounts_in_text(content)}
+        facts = _facts(content)
         for memory in await self.repository.active_by_ids(list(scores)):
             if (
                 memory.kind == kind
                 and scores[memory.id] >= self.duplicate_threshold
-                and {paise for _, paise in amounts_in_text(memory.content)} == amounts
+                and _facts(memory.content) == facts
             ):
                 return memory
         return None
+
+
+_ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+
+
+def _facts(text: str) -> tuple[frozenset[int], frozenset[str]]:
+    """The rupee amounts and ISO dates a memory states. Different facts: never a duplicate."""
+    amounts = frozenset(paise for _, paise in amounts_in_text(text))
+    return amounts, frozenset(_ISO_DATE.findall(text))

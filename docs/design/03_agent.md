@@ -167,7 +167,8 @@ A turn can involve multiple tool calls — the agent might fetch transactions, t
 - **Per-tool timeout.** Each tool call has a 10s deadline. (Tools are mostly Postgres queries; this should never fire in normal operation.)
 
 If a cap is hit, the agent emits an honest response: *"I started looking at this and got tangled up — let me try a narrower question. What's the specific thing you're trying to figure out?"* This is preferable to silently truncating, and aligns with the "honest" leg of the substance trio.
-n**As built (Step 4, 2026-11-28):** `MAX_PLANNING_ROUNDS = 2` and `MAX_TOOL_CALLS = 8` in [graph.py](../../backend/app/agent/graph.py). Round 2 sees round 1's full results (including errors); an empty plan ends the loop; exact repeat calls are dropped. When the limit cuts calls, `tool_limit_reached` is logged with the calls not run, and the reply is told to say what it couldn't check (instead of the canned message above). `search_memories` is built per turn in [tools/memory.py](../../backend/app/tools/memory.py).
+
+**As built (Step 4, 2026-11-28):** `MAX_PLANNING_ROUNDS = 2` and `MAX_TOOL_CALLS = 8` in [graph.py](../../backend/app/agent/graph.py). Round 2 sees round 1's full results (including errors); an empty plan ends the loop; exact repeat calls are dropped. When the limit cuts calls, `tool_limit_reached` is logged with the calls not run, and the reply is told to say what it couldn't check (instead of the canned message above). `search_memories` is built per turn in [tools/memory.py](../../backend/app/tools/memory.py).
 
 ---
 
