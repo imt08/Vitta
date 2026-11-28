@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -57,6 +58,10 @@ class User(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
     name: Mapped[str | None] = mapped_column(String(255))
     seeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # May see the decision-log inspector in production. Set at sync from DEV_EMAILS.
+    is_dev: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
 
 
 class Account(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

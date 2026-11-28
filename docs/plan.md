@@ -159,11 +159,11 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 ### Phase B — Real infrastructure and users
 
 #### Step 8 — Auth0 on the backend (G7)
-- [ ] Create an Auth0 tenant with an API (audience) and a regular web app.
-- [ ] `get_current_user`: verify the Bearer JWT against JWKS (cached, refreshed hourly), check issuer, audience and expiry, then resolve by `auth0_id`. Add a dependency (e.g. `pyjwt[crypto]`). Keep the development path as is behind `ENV=development`.
-- [ ] `POST /v1/auth/sync`: create the user if new. If `seeded_at` is null, seed a random persona with `seed_user` from [seed/service.py](../backend/app/seed/service.py). Returns `{user_id, email, name, seeded, seeded_at}`.
-- [ ] `GET /v1/me`.
-- [ ] Add `is_dev` to the user (migration) so the inspector can be hidden from everyone else.
+- [ ] Create an Auth0 tenant with an API (audience) and a regular web app. *(You do this; needed for Step 9.)*
+- [x] `get_current_user`: verify the Bearer JWT against JWKS (cached, refreshed hourly), check issuer, audience and expiry, then resolve by `auth0_id`. Add a dependency (e.g. `pyjwt[crypto]`). Keep the development path as is behind `ENV=development`.
+- [x] `POST /v1/auth/sync`: create the user if new. If `seeded_at` is null, seed a random persona with `seed_user` from [seed/service.py](../backend/app/seed/service.py). Returns `{user_id, email, name, seeded, seeded_at}`.
+- [x] `GET /v1/me`.
+- [x] Add `is_dev` to the user (migration) so the inspector can be hidden from everyone else.
 - **Exit check:** tests with locally signed RS256 tokens cover valid, expired, wrong audience and unknown-user cases.
 
 #### Step 9 — Auth0 on the frontend
@@ -285,3 +285,4 @@ One line per finished step: what was done, and what's open.
 - **2026-11-28** — Step 7 done: `GET /v1/decision-logs?conversation_id=` (newest first, plus status, cold start and warnings per turn) and an inspector turn list. Clicking a turn shows its timeline, and a new message jumps to its own turn. Next: the Phase A exit check (a full quality eval run once the free tokens reset, and a hand-run Priya demo), then Step 8.
 - **2026-11-28** — Phase A exit check, evals: full quality run **36/36** (gpt-5.4 + gpt-5.4-mini, prompt v0.2, 207K tokens). Not caught by checks, worth a prompt pass later: (1) asked for a reminder, the reply says "I can't set a reminder from here" although the commitment is stored and resurfaces near its due date; it should say so; (2) a reply put "₹53,232 of room this month" next to "₹53,149 of bills over the next 30 days" without saying the room already accounts for this month's bills. Remaining for the exit check: the hand-run Priya demo in the app.
 - **2026-11-28** — Prompt v0.3 fixes both: reminders get "noted, I'll bring it up when you're back around then" (no promise of notifications), and bills are split into this month vs later in code so the figures agree. ISO dates in replies are now rewritten in code ("25 Dec"). New eval checks guard both. Priya on quality: 7/7 (48K tokens); on cheap 6/7 (nano still sometimes subtracts amounts itself). 153 tests. Next: the hand-run demo, then Step 8.
+- **2026-11-28** — Step 8 done in code: Auth0 RS256 verification with an async JWKS cache, `POST /v1/auth/sync` (creates the account, seeds a persona chosen by hashing `sub`, email from `/userinfo`), `GET /v1/me`, `users.is_dev` (migration `d4e8f1a2b3c5`) from `DEV_EMAILS`, and the inspector endpoints gated to developers in production. 16 new tests with locally signed tokens: valid, expired, wrong audience or issuer, unknown or forged key, HS256, unsynced user, missing token, dev gate, email conflict. 168 tests. Still open: create the Auth0 tenant (user). Next: Step 9.

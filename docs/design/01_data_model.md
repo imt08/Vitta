@@ -36,6 +36,7 @@ The tenant root. Every other row's `user_id` chains back here.
 | `name` | string, nullable | Synced from Auth0 |
 | `created_at` | timestamp | |
 | `seeded_at` | timestamp, nullable | When mock data was seeded; null = not yet seeded |
+| `is_dev` | bool, default false | *(Step 8)* May see the decision-log inspector in production; set at each sync from `DEV_EMAILS` |
 
 **Why `auth0_id` separate from `id`:** internal foreign keys use UUID `id`. External identity is `auth0_id`. Keeps the data model independent of the auth provider — if we ever swap Auth0 out, only the User row's `auth0_id` column moves.
 

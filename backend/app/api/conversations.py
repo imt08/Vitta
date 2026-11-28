@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_current_user, get_db_session
+from app.api.dependencies import get_current_user, get_db_session, require_dev
 from app.api.errors import APIError
 from app.db.models import Message, User
 from app.repositories.agent_turns import AgentTurnRepository
@@ -218,7 +218,7 @@ async def create_turn(
 async def list_decision_log_groups(
     conversation_id: uuid.UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, Depends(require_dev)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> DecisionLogGroupsResponse:
     """One summary per turn, newest first, for the inspector's turn list."""
@@ -236,7 +236,7 @@ async def list_decision_log_groups(
 async def get_decision_logs(
     turn_id: uuid.UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, Depends(require_dev)],
 ) -> DecisionLogResponse:
     turn = await AgentTurnRepository(session, user.id).get(turn_id)
     if turn is None:

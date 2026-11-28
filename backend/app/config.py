@@ -96,7 +96,13 @@ class Settings(BaseSettings):
     )
     build_sha: str = "local"
     deployed_at: str | None = None
-    # Development only: the user every request resolves to when no auth is configured.
+    # Auth0 (08_api.md, auth verification). The domain is the tenant host, e.g.
+    # "vitta.eu.auth0.com"; the audience is the API identifier set up in Auth0.
+    auth0_domain: str | None = None
+    auth0_audience: str | None = None
+    # Users who may see the decision-log inspector in production, matched on email at sync.
+    dev_emails: list[str] = Field(default_factory=list)
+    # Development only: the user a request resolves to when it carries no Bearer token.
     dev_auth0_id: str = "dev|local"
 
     @property
@@ -117,6 +123,26 @@ class Settings(BaseSettings):
     def blank_secret_is_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
 
+    @field_validator("auth0_domain", "auth0_audience", mode="before")
+    @classmethod
+    def blank_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("auth0_domain")
+    @classmethod
+    def bare_host(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        host = value.removeprefix("https://").removeprefix("http://").rstrip("/")
+        if not host or "/" in host:
+            raise ValueError("must be the tenant host, e.g. vitta.eu.auth0.com")
+        return host
+
+    @field_validator("dev_emails")
+    @classmethod
+    def lowercase_emails(cls, value: list[str]) -> list[str]:
+        return [email.strip().lower() for email in value if email.strip()]
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_driver(cls, value: str) -> str:
@@ -134,12 +160,25 @@ class Settings(BaseSettings):
         return value.rstrip("/")
 
     @model_validator(mode="after")
+    def auth0_settings_come_together(self) -> Self:
+        if (self.auth0_domain is None) != (self.auth0_audience is None):
+            raise ValueError("set AUTH0_DOMAIN and AUTH0_AUDIENCE together, or neither")
+        return self
+
+    @model_validator(mode="after")
     def production_needs_real_services(self) -> Self:
         if self.env != "production":
             return self
         missing = [
             name.upper()
-            for name in ("database_url", "qdrant_url", "openai_api_key", "cors_origins")
+            for name in (
+                "database_url",
+                "qdrant_url",
+                "openai_api_key",
+                "cors_origins",
+                "auth0_domain",
+                "auth0_audience",
+            )
             if name not in self.model_fields_set or getattr(self, name) is None
         ]
         if missing:

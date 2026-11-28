@@ -109,9 +109,13 @@ CORS_ORIGINS=["https://..."]
 BUILD_SHA=...                  # set by the deploy
 DEPLOYED_AT=...                # set by the deploy
 DEV_AUTH0_ID=dev|local         # development only
+AUTH0_DOMAIN=vitta.eu.auth0.com   # tenant host; set together with AUTH0_AUDIENCE
+AUTH0_AUDIENCE=https://api...     # the Auth0 API identifier
+DEV_EMAILS=["you@example.com"]   # who sees the inspector in production
 ```
 
-Auth0 (`AUTH0_DOMAIN`, `AUTH0_AUDIENCE`) joins this list in Step 8.
+List values (`CORS_ORIGINS`, `DEV_EMAILS`) are JSON arrays. Leave a key out rather than setting it empty.
+`ENV=production` also requires `AUTH0_DOMAIN` and `AUTH0_AUDIENCE`.
 
 ### Frontend env vars
 

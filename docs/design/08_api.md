@@ -142,6 +142,29 @@ Auth0 issues a JWT after login on the frontend; frontend attaches it as `Authori
 
 This whole flow is a single FastAPI dependency. Endpoints declare `current_user: User = Depends(get_current_user)` and get a verified user automatically.
 
+*As built (Step 8):* [dependencies.py](../../backend/app/api/dependencies.py) and [tokens.py](../../backend/app/auth/tokens.py).
+
+- **Tokens are always verified when present.**
+  - RS256 only.
+  - Issuer, audience, `exp`, `iat` and `sub` are required, with 30s clock leeway.
+  - The JWKS is fetched asynchronously and cached for an hour.
+  - An unknown `kid` triggers one early refresh, at most once a minute.
+  - If Auth0 is unreachable, the cached keys keep working.
+- **Requests without a token** resolve to `DEV_AUTH0_ID` (or `X-Dev-Auth0-Id`) only when `ENV=development`. Production returns 401 `missing_token`.
+- **Errors:**
+  - 401 `invalid_token`, whose details give the reason (expired, wrong audience, wrong issuer, unknown signing key).
+  - 401 `user_not_synced`.
+  - 503 `auth_unavailable`.
+  - 501 `auth_not_configured` when a token arrives but Auth0 isn't configured.
+- **`POST /auth/sync`:**
+  - Email and name come from the token if present, otherwise from Auth0 `/userinfo`. Access tokens don't carry them by default.
+  - The email is lowercased.
+  - A new account is seeded with a persona chosen by hashing `sub`, which looks random across users and stays stable per user.
+  - The same email under a different `sub` returns 409 `email_in_use`.
+  - `is_dev` is refreshed from `DEV_EMAILS` on every sync.
+  - The response adds `is_dev`.
+- **The decision-log endpoints require `is_dev`** in production. Otherwise they return 403 `dev_only`. Locally, everyone counts as a developer.
+
 ### Multi-tenancy enforcement
 
 After auth resolution, **every DB query is scoped by `current_user.id`** via repository functions. Endpoints never write raw SQL or compose queries that take a `user_id` from the request body. The user_id is always the authenticated user.

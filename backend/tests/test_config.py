@@ -72,7 +72,7 @@ def test_values_are_normalised() -> None:
 
 
 def test_production_needs_explicit_services() -> None:
-    with pytest.raises(ValidationError, match="OPENAI_API_KEY"):
+    with pytest.raises(ValidationError, match="OPENAI_API_KEY.*AUTH0_DOMAIN, AUTH0_AUDIENCE"):
         Settings(_env_file=None, env="production")
     Settings(
         _env_file=None,
@@ -81,6 +81,8 @@ def test_production_needs_explicit_services() -> None:
         qdrant_url="https://q.example",
         openai_api_key="sk-x",
         cors_origins=["https://vitta.example"],
+        auth0_domain="https://vitta.eu.auth0.com/",
+        auth0_audience="https://api.vitta.example",
     )
 
 
@@ -92,3 +94,14 @@ def test_tuning_lives_in_code_and_is_validated() -> None:
         Tuning(memory_duplicate_threshold=1.5)
     with pytest.raises(ValidationError):
         TUNING.model_copy(update={}).__setattr__("memory_top_k", 99)
+
+
+def test_auth0_domain_is_normalised_to_a_bare_host() -> None:
+    settings = Settings(
+        _env_file=None, auth0_domain="https://vitta.eu.auth0.com/", auth0_audience="api"
+    )
+    assert settings.auth0_domain == "vitta.eu.auth0.com"
+    with pytest.raises(ValidationError, match="together"):
+        Settings(_env_file=None, auth0_domain="vitta.eu.auth0.com")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, auth0_domain="vitta.eu.auth0.com/oauth", auth0_audience="api")
