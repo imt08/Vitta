@@ -1,16 +1,9 @@
 import { Chart, ChartRow } from "@/lib/api";
-
-// Paise in, whole rupees out (amounts from ₹100 up are shown without paise, as in replies).
-const inr = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 0,
-});
+import { rupees } from "@/lib/format";
 
 function formatValue(value: number, unit: Chart["unit"]) {
   if (unit === "multiplier") return `${value.toLocaleString("en-IN")}×`;
-  const rupees = value / 100;
-  return rupees < 0 ? `−${inr.format(-rupees)}` : inr.format(rupees);
+  return rupees(value);
 }
 
 function pct(value: number, scale: number) {

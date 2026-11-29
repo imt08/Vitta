@@ -24,6 +24,36 @@ function formatTime(value: string) {
   }).format(new Date(value));
 }
 
+type Opened = { id: string; messages: Message[]; notice: string | null };
+
+// The conversation to show: the one remembered in this browser, else the latest one, else a
+// new one (which comes with Vitta's opening message).
+async function openConversation(): Promise<Opened> {
+  const stored = window.localStorage.getItem(STORAGE_KEY);
+  if (stored) {
+    try {
+      const detail = await getConversation(stored);
+      return { id: stored, messages: detail.messages, notice: null };
+    } catch {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
+  }
+  const existing = await listConversations();
+  if (existing.length > 0) {
+    const id = existing[0].conversation_id;
+    const detail = await getConversation(id);
+    return { id, messages: detail.messages, notice: null };
+  }
+  const created = await createConversation();
+  return {
+    id: created.conversation_id,
+    messages: created.opener_message ? [created.opener_message] : [],
+    notice: created.opener_message
+      ? null
+      : "I couldn’t prepare your opening insight. You can still ask me anything.",
+  };
+}
+
 export function ChatShell() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -40,71 +70,11 @@ export function ChatShell() {
     chart: null,
   });
   const bottomRef = useRef<HTMLDivElement>(null);
+  // undefined: not read from the URL yet; null: nothing to ask.
+  const pendingAsk = useRef<string | null | undefined>(undefined);
+  const opening = useRef<Promise<Opened> | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function initialise() {
-      try {
-        const stored = window.localStorage.getItem(STORAGE_KEY);
-        if (stored) {
-          try {
-            const detail = await getConversation(stored);
-            if (!cancelled) {
-              setConversationId(stored);
-              setMessages(detail.messages);
-              return;
-            }
-          } catch {
-            window.localStorage.removeItem(STORAGE_KEY);
-          }
-        }
-
-        const existing = await listConversations();
-        if (existing.length > 0) {
-          const id = existing[0].conversation_id;
-          const detail = await getConversation(id);
-          if (!cancelled) {
-            window.localStorage.setItem(STORAGE_KEY, id);
-            setConversationId(id);
-            setMessages(detail.messages);
-          }
-          return;
-        }
-
-        const created = await createConversation();
-        if (!cancelled) {
-          window.localStorage.setItem(STORAGE_KEY, created.conversation_id);
-          setConversationId(created.conversation_id);
-          setMessages(created.opener_message ? [created.opener_message] : []);
-          if (!created.opener_message) {
-            setError("I couldn’t prepare your opening insight. You can still ask me anything.");
-          }
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : "Couldn’t reach the finance API.");
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    void initialise();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, thinking, live.text, live.chart]);
-
-  async function submit(event?: FormEvent) {
-    event?.preventDefault();
-    const content = draft.trim();
-    if (!content || !conversationId || thinking) return;
-
+  async function send(content: string, conversationId: string) {
     const optimistic: Message = {
       id: crypto.randomUUID(),
       role: "user",
@@ -138,6 +108,60 @@ export function ChatShell() {
       setThinking(false);
       setLive({ status: "", text: "", chart: null });
     }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    // React runs this effect twice in development (mount, unmount, mount). Both runs share one
+    // opening request and one carried-over question through refs, so the conversation is
+    // created once and the question is sent once, by whichever run is still mounted.
+    if (pendingAsk.current === undefined) {
+      // A question carried over from a tap on the home screen (/chat?ask=...). Removed from
+      // the address bar straight away so a reload doesn't ask it twice.
+      pendingAsk.current = new URLSearchParams(window.location.search).get("ask")?.trim() || null;
+      if (pendingAsk.current) window.history.replaceState(null, "", "/chat");
+    }
+    opening.current ??= openConversation();
+
+    async function initialise() {
+      let id: string | null = null;
+      try {
+        const opened = await opening.current!;
+        if (cancelled) return;
+        id = opened.id;
+        window.localStorage.setItem(STORAGE_KEY, id);
+        setConversationId(id);
+        setMessages(opened.messages);
+        if (opened.notice) setError(opened.notice);
+      } catch (caught) {
+        if (!cancelled) {
+          setError(caught instanceof Error ? caught.message : "Couldn’t reach the finance API.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+      const ask = pendingAsk.current;
+      if (!cancelled && id && ask) {
+        pendingAsk.current = null;
+        void send(ask, id);
+      }
+    }
+
+    void initialise();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, thinking, live.text, live.chart]);
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    const content = draft.trim();
+    if (!content || !conversationId || thinking) return;
+    await send(content, conversationId);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {

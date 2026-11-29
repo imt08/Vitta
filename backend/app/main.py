@@ -11,6 +11,7 @@ from app.agent.model import LocalAgentModel, OpenAIAgentModel
 from app.api.auth import router as auth_router
 from app.api.conversations import router as conversations_router
 from app.api.errors import APIError
+from app.api.glance import router as glance_router
 from app.api.meta import router as meta_router
 from app.auth.tokens import TokenVerifier
 from app.config import APP_NAME, TUNING, Settings, Tuning, get_settings
@@ -96,6 +97,7 @@ def create_app(settings: Settings | None = None, tuning: Tuning = TUNING) -> Fas
     app.include_router(meta_router, prefix="/v1")
     app.include_router(auth_router, prefix="/v1")
     app.include_router(conversations_router, prefix="/v1")
+    app.include_router(glance_router, prefix="/v1")
     return app
 
 

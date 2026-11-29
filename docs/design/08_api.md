@@ -104,6 +104,19 @@ The same turn as `POST .../turn`, with the same body and `Idempotency-Key`, sent
 - **A disconnect doesn't stop the turn.** The turn runs in its own task and database session, so if the client goes away it still finishes and is saved. A replay by key returns `done` straight away.
 - **Charts:** assistant messages may carry `metadata.chart` `{chart_id, kind: bars|flow|comparison, title, unit: inr|multiplier, series, rows: [{label, values, role, highlight}], caption}`. Amounts are paise.
 
+#### `GET /glance` *(Phase C, Step C2)*
+The home screen's numbers, all computed in code from the same tools the agent uses. There is no model call ([glance.py](../../backend/app/services/glance.py)).
+
+- **`safe_to_spend`:** today, the rest of the week, and the rest of the month.
+  - Rest of the month = income this month − spending so far − bills still due − what's still to set aside. The set-aside is 20% of income (SIPs count towards it), or the goals' monthly needs if higher, until users set their own target in C4.
+  - The daily figure is capped at the month's normal pace (flexible money ÷ days in the month), so a month-end surplus shows as `left_over_paise`, not as "spend it today".
+  - Status: `ok`, `tight`, `over` or `no_income_yet`. When a card is charging interest, the note points left-over money at the card.
+- **`month`:** spending so far in buckets (essentials, lifestyle, savings and investments, card interest), each against the average of the last three months.
+- **`dues`:** bills and unpaid card statements due in the next 7 days, or overdue; card dues include the minimum.
+- **`goals`.**
+- **`insight`:** one, by priority: card interest last month, an unused subscription, a category up on the month before, a weekend spike (biggest category), one big spend.
+- **`asks`:** the chat question behind each card.
+
 #### `GET /decision-logs/{turn_id}`
 Returns all decision-log rows for a single turn.
 

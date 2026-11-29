@@ -38,6 +38,13 @@ Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets 
 
 ## Pages / routes
 
+*As built (Phase C, Step C2, 2026-11-29):*
+- **`/` is the daily glance**, phone-first: one column, at most 560px wide. Cards: safe to spend today, one insight ("worth a look"), coming up in the next 7 days, this month so far by bucket against a typical month, and goals. Data comes from `GET /v1/glance`.
+- **Every card is a button** that opens `/chat?ask=<question>`. The chat removes the parameter from the address bar and sends the question once the conversation is ready.
+- **The chat's opening logic is shared through refs,** so React's double effect run in development neither creates two conversations nor drops the question. That double-creation bug predated the glance.
+- **The original landing page is gone;** it was a dev preview.
+
+
 Five pages. That's it.
 
 ### `/` — Landing / login redirect

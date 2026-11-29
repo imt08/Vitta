@@ -194,3 +194,49 @@ export async function streamTurn(
   }
   throw new Error("The answer was cut off. Please try again.");
 }
+
+// GET /v1/glance (backend app/services/glance.py). Amounts are paise.
+export type Glance = {
+  as_of: string;
+  safe_to_spend: {
+    status: "ok" | "tight" | "over" | "no_income_yet";
+    today_paise: number;
+    rest_of_week_paise: number;
+    rest_of_month_paise: number;
+    days_left_in_month: number;
+    set_aside_paise: number;
+    set_aside_rule: string;
+    left_over_paise: number;
+    note: string;
+  };
+  month: {
+    label: string;
+    income_paise: number;
+    spent_paise: number;
+    spent_today_paise: number;
+    buckets: { key: string; label: string; spent_paise: number; typical_month_paise: number }[];
+  };
+  dues: {
+    kind: "bill" | "card";
+    name: string;
+    amount_paise: number;
+    due_date: string;
+    days_until: number;
+    minimum_paise: number | null;
+  }[];
+  goals: {
+    goal_id: string;
+    description: string;
+    target_paise: number | null;
+    progress_paise: number | null;
+    target_date: string | null;
+  }[];
+  insight: { kind: string; title: string; detail: string } | null;
+  savings_paise: number;
+  card_outstanding_paise: number;
+  asks: Record<"safe_to_spend" | "month" | "dues" | "goals" | "insight", string>;
+};
+
+export function getGlance(): Promise<Glance> {
+  return request<Glance>("/glance");
+}

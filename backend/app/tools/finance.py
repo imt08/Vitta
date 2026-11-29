@@ -826,3 +826,18 @@ async def estimate_savings_room(
         room_after_goals_paise=room - goals,
         notes=notes,
     )
+
+
+async def spending_by_category(
+    user_id: uuid.UUID, session: AsyncSession, date_from: date, date_to: date
+) -> dict[str, int]:
+    """Spending (positive paise) per category between two India dates, inclusive."""
+    return _category_totals(await _spending_rows(user_id, session, date_from, date_to))
+
+
+async def recurring_spending(
+    user_id: uuid.UUID, session: AsyncSession, date_from: date, date_to: date
+) -> int:
+    """Recurring spending (rent, EMIs, SIPs, subscriptions) between two dates, positive paise."""
+    rows = await _spending_rows(user_id, session, date_from, date_to)
+    return sum(-row.amount_paise for row in rows if row.is_recurring)
