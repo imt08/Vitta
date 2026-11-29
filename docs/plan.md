@@ -156,7 +156,49 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] Add a turn list to the frontend inspector drawer. Clicking a turn shows its timeline.
 - **Exit check (end of Phase A):** every eval is green locally against OpenAI, and the Priya S1→S2 demo works without a script.
 
-### Phase B — Real infrastructure and users
+### Phase C — Product features (current focus, from 2026-11-29)
+
+*Why this phase:* the product was reframed ([product.md, "Product shape"](product.md#product-shape-decided-2026-11-29)). Vitta guides and suggests across a person's whole financial life, with recent earners as the wedge. The first screen is a **daily glance**, with the AI chat one tap away. Phase B (Auth0 frontend, hardening, deploy, users) is parked until these features exist.
+
+**Ground rules for this phase:**
+- **Sample data stands in for the data pipeline.** It's the *structured form we would store after processing* bank statements, credit card statements, transaction SMS and UPI notifications. It carries only fields those sources can really give, plus what processing derives (category, clean merchant, channel). Parsers, duplicate merging, filtering non-transactions, confidence and review, learned corrections and auto-created accounts all wait for the pipeline work in §8.
+- **Web demo now, mobile later.** The backend stays API-first and the frontend is responsive and installable as a PWA, so the same product can later become an Android or iOS app (a wrapper like Capacitor, or a native client on the same API). Nothing in the UI may assume a desktop.
+- **Code computes, the model guides.** Budgets, safe-to-spend, savings targets and priority checks are computed in code. The agent explains and suggests.
+
+#### Step C1 — Processed data model and sample data
+- [ ] Extend the schema to the processed shape:
+  - Accounts: institution and account mask (last 4).
+  - Credit cards: credit limit, plus card statements (period, total due, minimum due, due date).
+  - Transactions: channel (UPI, card, NEFT, IMPS, ATM, auto-debit, cash), counterparty (merchant or UPI ID), reference, and provenance (source kind, plus the original text as a statement line, SMS or notification).
+- [ ] Rebuild the sample personas, with at least one recent earner (first salary a few months ago). Their raw descriptions look like real narrations and SMS. Each persona tells a story the features can find.
+- [ ] Existing tools, evals and tests still pass on the new data.
+
+#### Step C2 — Daily glance (home screen)
+- [ ] `GET /v1/glance`, computed in code: safe to spend today and for the rest of the week, this month's budget progress, bills and card dues in the next 7 days, goal progress, and one insight.
+- [ ] A home page that reads at a glance and works on a phone. Tapping any card opens the chat with that topic.
+
+#### Step C3 — Budget planning and tracking
+- [ ] A budget proposed in code from income and the last few months' spending, in a few buckets, adapted to Indian costs (rent, EMIs, SIPs).
+- [ ] The user adjusts it by talking ("make food ₹8,000"), through an agent tool that writes the budget. No forms.
+- [ ] Progress per bucket, with early warnings ("80% of food with 12 days left") on the glance and in chat.
+
+#### Step C4 — Savings planning
+- [ ] A monthly savings target, and goals with dates. Progress comes from transfers recognised in the data.
+- [ ] Goals created in chat (already built) show up on the glance.
+
+#### Step C5 — Where to direct savings
+- [ ] A priority check computed in code: emergency fund (months of essentials covered), high-interest debt (a revolving card balance), insurance (asked, not inferred), then long-term investing by category. Categories only, never specific funds or stocks (SEBI).
+- [ ] The agent explains the next step in plain words.
+
+#### Step C6 — Daily summary
+- [ ] A short end-of-day summary, computed from the day's data and worded by the model. It appears on the glance in the evening. Delivering it as a notification waits for the mobile app.
+
+#### Step C7 — Mobile-ready web app
+- [ ] PWA manifest, icons, installable, and a phone-first layout check of every screen.
+
+*Later:* FIRE (financial-independence number, savings rate, years to independence).
+
+### Phase B — Real infrastructure and users (parked 2026-11-29)
 
 #### Step 8 — Auth0 on the backend (G7)
 - [ ] Create an Auth0 tenant with an API (audience) and a regular web app. *(You do this; needed for Step 9.)*
@@ -219,6 +261,7 @@ These are in the steps above but aren't essential to the v0 goal. If one turns i
 
 Append new entries at the top. Format: date, decision, why, and which design doc was affected.
 
+- **2026-11-29** — New Phase C (product features) ahead of Phase B. Sample data is the *processed* form of bank, card, SMS and UPI-notification data, and the pipeline work waits. The web demo comes first, built to become an Android or iOS app later. The daily glance is the first screen, with chat on top. *Why:* reframed product (product.md, "Product shape"); a review of two open-source SMS trackers showed tracking alone is becoming a commodity, so the value is in the guidance. *Docs:* [product.md](product.md).
 - **2026-11-28** — Auth0 parked after Step 8's backend work; main features first, starting with charts and streaming (pulled forward from v0.5). Charts are built in code from tool results and only chosen by the fast model, mostly "none", never on the opener. *Why:* agent-judged visuals without any chance of a chart disagreeing with the reply. *Docs:* [03](design/03_agent.md), [08](design/08_api.md).
 - **2026-11-28** — Configuration split in two ([config.py](../backend/app/config.py)): `Tuning` (prompt version, embedding and memory settings, timeouts, model profiles) lives in code only; `Settings` (secrets, URLs, `ENV`, `MODEL_PROFILE`) comes from env and is validated strictly: unknown env-file keys stop startup, secrets are `SecretStr`, errors never echo values, production needs real services set. `AGENT_MODEL`/`AGENT_FAST_MODEL` removed in favour of profiles. Evals get `--prompt`. *Why:* a stale `PROMPT_VERSION` in `.env.local` silently ran the old prompt. *Docs:* [10](design/10_infra.md), [models.md](models.md).
 - **2026-11-28** — Presentation is code's job: markdown is stripped from replies, category codes become words, amounts are rounded to whole rupees before the model sees them. *Why:* even told "no markdown", the cheap model bolded nearly every number, and the app renders plain text. *Docs:* [03](design/03_agent.md).
