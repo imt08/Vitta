@@ -1,6 +1,6 @@
 # Product North Star
 
-*Last updated: 2026-05-24*
+*Last updated: 2026-11-29 (product reframed: see "What this is" and "Product shape")*
 
 This document is the source of truth for what this project is, who it's for, and why decisions get made the way they do. Update it when the answers change — don't leave stale framing here.
 
@@ -8,7 +8,9 @@ This document is the source of truth for what this project is, who it's for, and
 
 ## What this is
 
-**Vitta** (वित्त, Sanskrit/Hindi for *finance, wealth*) — an AI finance companion for Indian professionals who are avoidant about managing their money.
+**Vitta** (वित्त, Sanskrit/Hindi for *finance, wealth*) is an AI companion that **guides and suggests** across every part of a person's financial life: budgeting, tracking spending, saving, deciding where savings should go, and later long-term goals such as financial independence. It guides and suggests; it doesn't teach or lecture. Anyone should be able to rely on it to help manage their personal finances.
+
+**The wedge is people who've recently started earning,** for whom the first salary, first credit card and first goals arrive with no one showing them what to do. We start there because the need is sharpest and habits aren't set yet. It's an entry point, not a ceiling: the product must work for anyone, not only new earners.
 
 This is a real product attempt — not a portfolio exercise, not a demo. The goal is to build something useful that real people would use, with the option to keep building it, open-source it, or grow it further. Portfolio and interview value are byproducts of having built something real.
 
@@ -16,7 +18,9 @@ This is a real product attempt — not a portfolio exercise, not a demo. The goa
 
 ## Who it's for
 
-**Primary user (v0):** Indian salaried professionals in their 20s and early 30s — early enough in their careers that habits aren't entrenched, but earning enough to have real money decisions to make. They know they should care more about their finances but feel overwhelmed, anxious, or avoidant around money management.
+*Reframed 2026-11-29.* **Wedge user:** people in India who have recently started earning. They have their first salary and real money decisions, but no system yet for budgeting, tracking, saving or investing, and they need help with all four. Many also feel overwhelmed or avoidant about money (below), so the product should take work off them rather than add homework. **Beyond the wedge:** anyone managing their own finances. Features shouldn't assume the user is young or a beginner.
+
+*Original framing (2026-05-24), kept for context:* **Primary user (v0):** Indian salaried professionals in their 20s and early 30s — early enough in their careers that habits aren't entrenched, but earning enough to have real money decisions to make. They know they should care more about their finances but feel overwhelmed, anxious, or avoidant around money management.
 
 The builder is one of these users. That's deliberate — solo founders building for themselves ship better products than ones building for imagined personas.
 
@@ -27,6 +31,32 @@ The builder is one of these users. That's deliberate — solo founders building 
 - **Underserved.** Existing tools (Walnut, INDmoney, ET Money, Moneyview, etc.) assume an *engaged* user who'll categorize transactions, set budgets, log expenses, check dashboards. Avoidant users bounce off all of that. The opportunity is real. Even Fi Money — ex-Google Pay founders, $169M raised, 3.5M users — couldn't make Indian neobanking work and shut down consumer in March 2026. They served the engaged user. The avoidant lane is still open.
 - **AI is the unlock.** Without LLMs, this user genuinely can't be served — the work is on the user, and the user won't do it. With LLMs, the AI can do the noticing, the summarizing, the asking. That's the wedge.
 - **Positioning writes itself.** "The finance app for people who hate finance apps." No incumbent can credibly claim it. ChatGPT Personal Finance (launched May 2026, US-only, Plaid-based) is the closest large competitor; structurally blocked from India for years by the regulatory cliff (Plaid doesn't work in India; AA/FIU registration required). See [market_research.md](market_research.md) for the full landscape.
+
+---
+
+## Product shape (decided 2026-11-29)
+
+**How it talks:** it guides and suggests. When a concept matters (an SIP, credit card interest, why an emergency fund comes first), it explains it briefly at that moment, as part of the advice, and never as a lesson.
+
+**Two surfaces:**
+1. **Daily glance (home).** A screen you can take in at a glance: safe to spend today and this week, budget progress this month, bills due in the next 7 days, savings goals, and one insight. Tapping anything opens the chat about it.
+2. **AI chat on top of all of it.** Everything the glance shows, plus the analysis behind it, is available to ask about. This is the chat built in Phase A.
+
+**Main features:**
+- **Budget planning.** Proposed from income and actual spending, adapted to Indian costs (rent, EMIs, SIPs), adjusted by talking rather than through forms.
+- **Expense tracking.** Automatic categorisation, with early warnings ("80% of food with 12 days left"), not end-of-month surprises.
+- **Savings planning.** A monthly target, plus goals with dates whose progress is detected from transfers.
+- **Where to direct savings.** A priority order: emergency fund, high-interest debt, insurance, then long-term investing, described by category. No specific funds or stocks, because that is investment advice regulated by SEBI.
+- **Later: FIRE** (financial independence, retire early): an FI number, savings rate and years to independence.
+
+**Data sources** (none of them a live bank link; see "No live bank integration"):
+- **Bank statements** (Excel/PDF): date, raw narration, reference number, value date, withdrawal, deposit, closing balance.
+- **Credit card statements:** transaction date, merchant and city, amount, debit or credit; plus statement period, total due, minimum due, due date, credit limit and available limit.
+- **Transaction SMS on the user's phone:** amount, debit or credit, last 4 digits of the account or card, merchant or UPI ID, date and time, UPI reference, sometimes the available balance or limit. Reading SMS needs an Android app (iOS doesn't allow it, and Google Play restricts the permission). A web fallback is pasting or forwarding a message.
+
+Category, clean merchant, payment channel and recurrence are never in the source data; we derive them. The same transaction can arrive twice (as an SMS and again in a statement), so merging duplicates is a core requirement. **Next step:** sample data that reproduces exactly these fields, raw text included, before any parser is written.
+
+**Still open:** whether the glance or the chat is the primary surface; SMS via an Android app or paste/forward first.
 
 ---
 
