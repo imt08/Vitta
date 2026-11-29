@@ -37,6 +37,7 @@ Session checks (keys allowed under `after.expect`), evaluated against the databa
     active_memory_kinds: [kind, ...]       at least one active memory of each kind
     budget_lines: {envelope: rupees}       the saved budget has exactly these amounts
     budget_saved: true | false             whether a budget has been saved at all
+    savings_target_rupees: int             the user's saved monthly savings target
 """
 
 import re
@@ -314,6 +315,7 @@ class SessionState:
     active_goals: int
     active_memory_kinds: dict[str, int]
     budget_rupees: dict[str, int] = field(default_factory=dict)
+    savings_target_rupees: int | None = None
 
 
 def run_session_checks(state: SessionState, expect: dict[str, Any]) -> list[Failure]:
@@ -336,6 +338,9 @@ def run_session_checks(state: SessionState, expect: dict[str, Any]) -> list[Fail
                 saved = state.budget_rupees.get(str(envelope))
                 if saved != int(rupees):
                     failures.append((key, f"budget for {envelope} is {saved}, wanted {rupees}"))
+        elif key == "savings_target_rupees":
+            if state.savings_target_rupees != int(value):
+                failures.append((key, f"savings target is {state.savings_target_rupees}"))
         elif key == "budget_saved":
             if bool(state.budget_rupees) != bool(value):
                 failures.append((key, f"budget saved: {bool(state.budget_rupees)}"))

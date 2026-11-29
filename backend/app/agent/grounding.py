@@ -62,6 +62,9 @@ def present_money(value: Any) -> Any:
                 )
             elif key == "category" and isinstance(item, str):
                 presented[key] = category_label(item)
+            elif key in {"status", "verdict", "target_source"} and isinstance(item, str):
+                # Words, not codes: otherwise a reply can say 'the status is "on_track"'.
+                presented[key] = item.replace("_", " ")
             else:
                 presented[key] = present_money(item)
         return presented

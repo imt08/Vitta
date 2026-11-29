@@ -238,6 +238,30 @@ def _budget(chart_id: str, report: dict[str, Any]) -> ChartCandidate | None:
     )
 
 
+def _goals(chart_id: str, plan: dict[str, Any]) -> ChartCandidate | None:
+    goals = [g for g in plan.get("goals", []) if g.get("target_amount_paise")]
+    if not goals:
+        return None
+    rows = [
+        ChartRow(
+            label=goal["description"],
+            values=[goal["saved_paise"], goal["target_amount_paise"]],
+            highlight=goal["status"] == "behind",
+        )
+        for goal in goals
+    ]
+    return ChartCandidate(
+        Chart(
+            chart_id=chart_id,
+            kind="comparison",
+            title="Your goals so far",
+            series=["Saved", "Target"],
+            rows=rows,
+        ),
+        "Each goal's savings so far next to its target.",
+    )
+
+
 def chart_candidates(tool_results: list[dict[str, object]]) -> list[ChartCandidate]:
     """Every chart the turn's successful tool results could support, with stable ids."""
     candidates: list[ChartCandidate] = []
@@ -256,6 +280,8 @@ def chart_candidates(tool_results: list[dict[str, object]]) -> list[ChartCandida
             built = [_comparison(f"comparison_{index}", result)]
         elif name == "simulate_purchase":
             built = [_affordability(f"affordability_{index}", result)]
+        elif name in ("get_savings_plan", "set_savings_target"):
+            built = [_goals(f"goals_{index}", result)]
         elif name in ("get_budget", "set_budget"):
             built = [_budget(f"budget_{index}", result)]
         elif name == "estimate_savings_room":

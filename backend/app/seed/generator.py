@@ -99,6 +99,16 @@ class GeneratedCardStatement:
 
 
 @dataclass(frozen=True)
+class GeneratedGoal:
+    id: uuid.UUID
+    description: str
+    target_amount_paise: int
+    target_date: date
+    progress_amount_paise: int  # what they said they had when they set it
+    set_at: datetime
+
+
+@dataclass(frozen=True)
 class GeneratedSeed:
     profile_code: str
     profile_name: str
@@ -106,6 +116,7 @@ class GeneratedSeed:
     transactions: tuple[GeneratedTransaction, ...]
     bills: tuple[GeneratedBill, ...]
     card_statements: tuple[GeneratedCardStatement, ...] = ()
+    goals: tuple[GeneratedGoal, ...] = ()
 
 
 @dataclass
@@ -384,6 +395,20 @@ def generate_seed(
         transactions=tuple(transactions),
         bills=bills,
         card_statements=tuple(statements),
+        goals=tuple(
+            GeneratedGoal(
+                id=uuid.uuid5(user_id, f"goal:{profile.code}:{index}"),
+                description=spec.description,
+                target_amount_paise=spec.target_paise,
+                target_date=_add_months(date(as_of.year, as_of.month, 1), spec.target_months_ahead)
+                - timedelta(days=1),
+                progress_amount_paise=spec.already_saved_paise,
+                set_at=_morning(
+                    _add_months(date(as_of.year, as_of.month, 1), -spec.set_months_ago)
+                ),
+            )
+            for index, spec in enumerate(profile.goals)
+        ),
     )
 
 

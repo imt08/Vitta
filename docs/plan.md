@@ -183,8 +183,8 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] Progress per bucket, with early warnings ("80% of food with 12 days left") on the glance and in chat.
 
 #### Step C4 — Savings planning
-- [ ] A monthly savings target, and goals with dates. Progress comes from transfers recognised in the data.
-- [ ] Goals created in chat (already built) show up on the glance.
+- [x] A monthly savings target, and goals with dates. Progress comes from transfers recognised in the data.
+- [x] Goals created in chat (already built) show up on the glance.
 
 #### Step C5 — Where to direct savings
 - [ ] A priority check computed in code: emergency fund (months of essentials covered), high-interest debt (a revolving card balance), insurance (asked, not inferred), then long-term investing by category. Categories only, never specific funds or stocks (SEBI).
@@ -346,3 +346,15 @@ One line per finished step: what was done, and what's open.
   - **Budget scenario (D):** cheap profile 3/3, quality profile 3/3 (*"Done — food is now ₹8,000 a month, and your total flexible budget is ₹21,000…"*).
   - **Totals:** 229 tests, local evals 39/39.
   - **Next:** C4, savings planning.
+- **2026-11-30** — Step C4 done.
+  - **Savings target:** a monthly amount the user sets by talking (`set_savings_target`; `users.savings_target_paise`, migration `a3b4c5d6e7f8`). Until then, a suggested 20% of usual income. Safe-to-spend, budgets and the plan share one source.
+  - **Goal progress from transfers:** progress counts transfers into savings, made since the goal was set, whose text names the goal. Each goal gets a needed-per-month figure, a recent pace and an on-track or behind status.
+  - **Sample data:** E now has a seeded Europe trip goal with ₹25,000 a month going into an RD.
+  - **Agent and app:** `get_savings_plan`, a goals chart, and goal progress on the glance.
+  - **Fixes along the way:**
+    - Saving above the target was being counted as spendable; it isn't any more.
+    - The recent pace included this month's transfer.
+    - "lakh" was being matched as a goal name.
+    - Status codes ("on_track") reached replies; they're now words.
+  - **Results:** cheap profile 4/4 and quality profile 1/1 on the savings scenarios. 236 tests, local evals 43/43.
+  - **Next:** C5, where to direct savings.

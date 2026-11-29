@@ -1,4 +1,3 @@
-import math
 import uuid
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
@@ -676,21 +675,15 @@ async def _goal_buffer(
     session: AsyncSession,
     as_of: date,
 ) -> int:
-    goals = list(
-        (
-            await session.scalars(
-                select(Goal).where(Goal.user_id == user_id, Goal.status == GoalStatus.ACTIVE)
-            )
-        ).all()
+    """What active goals need this month: for each, what's left spread over the months left.
+    Progress includes transfers into savings matched to the goal (app/tools/savings.py)."""
+    from app.tools.savings import goal_progress  # savings builds on this module
+
+    return sum(
+        goal.needed_per_month_paise or 0
+        for goal in await goal_progress(user_id, session, as_of)
+        if goal.status != "done"
     )
-    total = 0
-    for goal in goals:
-        if goal.target_amount_paise is None or goal.target_date is None:
-            continue
-        remaining = max(0, goal.target_amount_paise - (goal.progress_amount_paise or 0))
-        months_remaining = max(1, math.ceil((goal.target_date - as_of).days / 30))
-        total += math.ceil(remaining / months_remaining)
-    return total
 
 
 async def simulate_purchase(

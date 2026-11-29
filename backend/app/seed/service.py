@@ -6,7 +6,15 @@ from typing import cast
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Account, Bill, CardStatement, Transaction, TransactionSource, User
+from app.db.models import (
+    Account,
+    Bill,
+    CardStatement,
+    Goal,
+    Transaction,
+    TransactionSource,
+    User,
+)
 from app.domain.enums import DataSource
 from app.seed.generator import generate_seed
 
@@ -127,6 +135,22 @@ async def seed_user(
                 source=DataSource.INFERRED,
             )
             for row in generated.bills
+        ]
+    )
+    session.add_all(
+        [
+            Goal(
+                id=row.id,
+                user_id=user_id,
+                description=row.description,
+                target_amount_paise=row.target_amount_paise,
+                target_date=row.target_date,
+                progress_amount_paise=row.progress_amount_paise,
+                source=DataSource.USER_STATED,
+                created_at=row.set_at,
+                updated_at=row.set_at,
+            )
+            for row in generated.goals
         ]
     )
     user.seeded_at = datetime.now(UTC)

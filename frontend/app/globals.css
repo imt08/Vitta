@@ -1322,3 +1322,12 @@ a {
   color: var(--muted);
   font-weight: 400;
 }
+
+.goal-on_track,
+.goal-done {
+  color: var(--forest);
+}
+
+.goal-behind {
+  color: #8a5a12;
+}

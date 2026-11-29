@@ -214,6 +214,8 @@ def test_tool_registry_exposes_strict_input_schemas() -> None:
         "simulate_purchase",
         "get_budget",
         "set_budget",
+        "get_savings_plan",
+        "set_savings_target",
     }
     schema = FINANCE_TOOLS["simulate_purchase"].openai_schema()
     assert schema["function"]["parameters"]["additionalProperties"] is False

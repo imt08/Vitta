@@ -16,25 +16,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.presentation import category_label
 from app.domain.clock import today_ist
-from app.domain.money import format_inr
+from app.domain.money import format_inr, format_inr_whole
 from app.tools.budget import budget_report
 from app.tools.finance import (
     analyze_spending,
     card_dues,
     estimate_savings_room,
     get_balance,
-    get_goals,
     get_upcoming_bills,
     recurring_spending,
     spending_by_category,
 )
+from app.tools.savings import SAVINGS_CATEGORIES, goal_progress, monthly_target
 from app.tools.schemas import (
     AnalyzeSpendingInput,
     BudgetReport,
     CategoryMoMSpike,
     DormantSubscription,
     EmptyInput,
-    GetGoalsInput,
     LargeOneTimeSpend,
     SpendingWindow,
     UpcomingBillsInput,
@@ -44,11 +43,9 @@ from app.tools.schemas import (
 P = TypeVar("P")
 
 # Until the person sets their own savings target (Step C4), keep this share of income aside.
-DEFAULT_SAVINGS_SHARE = 0.20
-SAVINGS_CATEGORIES = {"investment_sip", "investment_other"}
 DUES_HORIZON_DAYS = 7
 
-BUCKETS: list[tuple[str, str, set[str]]] = [
+BUCKETS: list[tuple[str, str, set[str] | frozenset[str]]] = [
     (
         "essentials",
         "Essentials",
@@ -131,6 +128,8 @@ class GoalCard(BaseModel):
     target_paise: int | None
     progress_paise: int | None
     target_date: date | None
+    needed_per_month_paise: int | None = None
+    status: str = "no_target"
 
 
 class Insight(BaseModel):
@@ -177,15 +176,15 @@ async def _safe_to_spend(
 ) -> SafeToSpend:
     room = await estimate_savings_room(user_id, EmptyInput(), session, as_of=today)
     days_left = (_month_end(today) - today).days + 1
-    target = max(
-        round(room.income_this_month_paise * DEFAULT_SAVINGS_SHARE),
-        room.goal_contributions_due_paise,
-    )
+    own_target, source = await monthly_target(user_id, session, today)
+    # Saving more than the target doesn't free money to spend: it's already been put away.
+    target = max(own_target, room.goal_contributions_due_paise, invested)
     set_aside = max(0, target - invested)
     rule = (
-        "Keeps 20% of this month's income aside for savings (SIPs count towards it), or what "
-        "your goals need if that's more. You'll be able to set your own target."
-    )
+        f"Keeps your savings target of {format_inr_whole(own_target)} a month aside"
+        if source == "user"
+        else "Keeps a suggested 20% of usual income aside for savings"
+    ) + " (SIPs and transfers into savings count), or what your goals need if that's more."
     if room.income_this_month_paise == 0:
         return SafeToSpend(
             status="no_income_yet",
@@ -410,10 +409,12 @@ async def build_glance(
             goal_id=goal.goal_id,
             description=goal.description,
             target_paise=goal.target_amount_paise,
-            progress_paise=goal.progress_amount_paise,
+            progress_paise=goal.saved_paise,
             target_date=goal.target_date,
+            needed_per_month_paise=goal.needed_per_month_paise,
+            status=goal.status,
         )
-        for goal in await get_goals(user_id, GetGoalsInput(), session)
+        for goal in await goal_progress(user_id, session, today)
     ]
     budget = await budget_report(user_id, None, session, as_of=today)
     insight, insight_ask = await _insight(user_id, session, today, last_month, budget)

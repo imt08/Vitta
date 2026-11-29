@@ -230,6 +230,8 @@ export type Glance = {
     target_paise: number | null;
     progress_paise: number | null;
     target_date: string | null;
+    needed_per_month_paise: number | null;
+    status: "on_track" | "behind" | "done" | "no_target";
   }[];
   budget: {
     status: "proposed" | "active";

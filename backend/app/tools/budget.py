@@ -30,10 +30,9 @@ from app.tools.finance import (
     spending_by_category,
     spending_split_by_category,
 )
+from app.tools.savings import SAVINGS_CATEGORIES, monthly_target
 from app.tools.schemas import BudgetLineView, BudgetReport, Envelope, SetBudgetInput
 
-DEFAULT_SAVINGS_SHARE = 0.20  # until the user sets a savings target (Step C4)
-SAVINGS_CATEGORIES = frozenset({"investment_sip", "investment_other"})
 ROUND_TO_PAISE = 50_000  # ₹500
 HISTORY_MONTHS = 3
 
@@ -138,7 +137,8 @@ async def _baseline(user_id: uuid.UUID, session: AsyncSession, today: date) -> _
         / HISTORY_MONTHS
     )
     invested = round(sum(spending.get(c, 0) for c in SAVINGS_CATEGORIES) / HISTORY_MONTHS)
-    set_aside = max(round(typical_income * DEFAULT_SAVINGS_SHARE), invested)
+    target, _ = await monthly_target(user_id, session, today)
+    set_aside = max(target, invested)
     return _Baseline(typical, typical_income, fixed, set_aside)
 
 
@@ -158,7 +158,7 @@ def propose(baseline: _Baseline) -> tuple[dict[str, int], list[str]]:
             if room_to_trim:
                 proposal[key] = _round_down(proposal[key] - round(room_to_trim * share))
         notes.append(
-            "Your usual spending is more than what's left after fixed costs and saving 20%, "
+            "Your usual spending is more than what's left after fixed costs and your savings, "
             "so food, shopping and fun are proposed a little below what you usually spend."
         )
         still_over = sum(proposal.values()) - baseline.room

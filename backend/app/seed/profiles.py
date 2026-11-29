@@ -79,6 +79,17 @@ class OneOffSpec:
 
 
 @dataclass(frozen=True)
+class GoalSpec:
+    """A goal the person set in an earlier conversation, before the generated window ends."""
+
+    description: str
+    target_paise: int
+    target_months_ahead: int
+    set_months_ago: int
+    already_saved_paise: int = 0
+
+
+@dataclass(frozen=True)
 class ProfileDefinition:
     code: str
     name: str
@@ -88,6 +99,7 @@ class ProfileDefinition:
     variable_spend: tuple[VariableSpendSpec, ...]
     bills: tuple[BillSpec, ...]
     one_offs: tuple[OneOffSpec, ...] = ()
+    goals: tuple[GoalSpec, ...] = ()
 
 
 def rs(value: int | str) -> int:
@@ -367,7 +379,8 @@ PROFILES: dict[str, ProfileDefinition] = {
         story=(
             "High income, two savings accounts and two cards paid in full every month, a large "
             "SIP and insurance. Nothing is wrong: Vitta shouldn't invent problems. One big "
-            "holiday booking three months ago."
+            "holiday booking three months ago. Saving for a Europe trip: ₹25,000 a month into an "
+            "RD, on track."
         ),
         accounts=(
             AccountSpec("hdfc", "HDFC Savings", AccountKind.SAVINGS, rs(420000), "HDFC", "1029"),
@@ -401,6 +414,7 @@ PROFILES: dict[str, ProfileDefinition] = {
             RecurringSpec("sip", "hdfc", -rs(30000), 10),
             RecurringSpec("term_insurance", "hdfc", -rs(5000), 15),
             RecurringSpec("health_insurance", "kotak", -rs(2100), 18),
+            RecurringSpec("europe_trip_rd", "hdfc", -rs(25000), 3, active_from_months_ago=4),
             RecurringSpec("gym", "amex", -rs(4500), 7),
             RecurringSpec("netflix", "credit", -rs(649), 12),
             RecurringSpec("spotify", "credit", -rs(119), 16),
@@ -425,5 +439,6 @@ PROFILES: dict[str, ProfileDefinition] = {
             BillSpec("Health insurance", "kotak", rs(2100), 18),
         ),
         one_offs=(OneOffSpec("makemytrip", "amex", -rs(145000), 3, 9),),
+        goals=(GoalSpec("Europe trip", rs(300000), 10, 4),),
     ),
 }

@@ -316,3 +316,37 @@ class SetBudgetInput(ToolModel):
         description="Envelopes the user asked to change. Leave empty when they simply accept "
         "the proposed budget as it is.",
     )
+
+
+class GoalProgressView(ToolModel):
+    goal_id: uuid.UUID
+    description: str
+    target_amount_paise: int | None
+    target_date: date | None
+    saved_paise: int  # what they had when the goal was set + matched transfers since
+    remaining_paise: int | None
+    months_left: int | None
+    needed_per_month_paise: int | None
+    recent_monthly_paise: int  # matched transfers per month, last three months on average
+    status: Literal["on_track", "behind", "done", "no_target"]
+
+
+class SavingsPlan(ToolModel):
+    """How much the user is saving each month, against their target and their goals."""
+
+    monthly_target_paise: int
+    target_source: Literal["user", "suggested"]  # suggested: 20% of usual income
+    typical_income_paise: int
+    saved_this_month_paise: int  # SIPs and transfers into savings so far this month
+    typical_monthly_saving_paise: int  # median of the last three complete months
+    still_to_save_this_month_paise: int
+    goals: list[GoalProgressView]
+    goals_need_per_month_paise: int
+    target_covers_goals: bool
+    notes: list[str]
+
+
+class SetSavingsTargetInput(ToolModel):
+    amount_rupees: int = Field(
+        ge=0, le=10_000_000, description="How much the user wants to save each month, in rupees."
+    )

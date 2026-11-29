@@ -125,6 +125,16 @@ function Budget({ glance }: { glance: Glance }) {
   );
 }
 
+function goalCaption(goal: Glance["goals"][number]): string {
+  const by = goal.target_date
+    ? ` by ${new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date(goal.target_date))}`
+    : "";
+  if (goal.status === "done") return "Reached. Well done.";
+  if (goal.status === "no_target") return "No amount set yet";
+  const needed = goal.needed_per_month_paise ? `${rupees(goal.needed_per_month_paise)} a month needed${by}` : by;
+  return goal.status === "on_track" ? `On track · ${needed}` : `Behind · ${needed}`;
+}
+
 function Goals({ glance }: { glance: Glance }) {
   return (
     <Card ask={glance.asks.goals} label="Goals">
@@ -141,19 +151,17 @@ function Goals({ glance }: { glance: Glance }) {
               <li key={goal.goal_id}>
                 <span className="bucket-head">
                   <span>{goal.description}</span>
-                  <span>{goal.target_paise ? rupees(goal.target_paise) : ""}</span>
+                  <span>
+                    {rupees(goal.progress_paise ?? 0)}
+                    {goal.target_paise ? <small> / {rupees(goal.target_paise)}</small> : null}
+                  </span>
                 </span>
                 <span className="bucket-track" aria-hidden="true">
                   <span className="bucket-bar savings" style={{ width: `${share}%` }} />
                 </span>
-                {goal.target_date ? (
-                  <small className="bucket-caption">
-                    by{" "}
-                    {new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(
-                      new Date(goal.target_date),
-                    )}
-                  </small>
-                ) : null}
+                <small className={`bucket-caption goal-${goal.status}`}>
+                  {goalCaption(goal)}
+                </small>
               </li>
             );
           })}

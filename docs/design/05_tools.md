@@ -147,6 +147,22 @@ PeriodComparison:
 
 **Also (Step 4 follow-up):** the agent-facing `get_upcoming_bills` returns `UpcomingBillsReport` (the bills plus a code-computed `total_paise`). Since prompt v0.3 the total is also split at the end of the India month into `due_this_month_paise` and `due_after_this_month_paise`, because the savings room already counts this month's bills and a 30-day total beside it read as a contradiction.
 
+### `get_savings_plan() → SavingsPlan` and `set_savings_target(amount_rupees)` *(Phase C, Step C4)*
+
+Code: [savings.py](../../backend/app/tools/savings.py).
+
+- **What counts as saving:** SIPs and transfers into savings (category `savings_transfer`, e.g. RD instalments).
+- **Monthly target:** the user's own, stored as `users.savings_target_paise`. Until they set one, Vitta suggests 20% of usual income. Safe-to-spend, budgets and this tool all use the same `monthly_target()`. Saving more than the target is never treated as spendable.
+- **Goal progress:**
+  - What the user said they already had when the goal was set (`progress_amount_paise`), plus transfers into savings *since the goal was set* whose text names it.
+  - Matching is by word: an IMPS remark "EUROPE TRIP" matches a goal called "Europe trip".
+  - Words like "fund", "save" and amounts like "lakh" don't count as names.
+  - This is deliberately simple; the pipeline can replace it.
+- **Per goal:** saved, remaining, months left, needed per month, the recent pace (last three complete months) and a status: `on_track`, `behind`, `done` or `no_target`.
+- **Affordability and savings room** now set money aside for goals using this progress, so goal transfers count.
+- **Chart:** each goal's savings against its target.
+- **Glance:** goals show progress and on-track status.
+
 ### `get_budget() → BudgetReport` and `set_budget(changes) → BudgetReport` *(Phase C, Step C3)*
 
 Code: [budget.py](../../backend/app/tools/budget.py).

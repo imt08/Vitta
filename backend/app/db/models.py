@@ -62,6 +62,9 @@ class User(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     is_dev: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )
+    # The monthly amount the user wants to save (SIPs and transfers into savings count).
+    # None until they set one; Vitta then suggests 20% of usual income.
+    savings_target_paise: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class Account(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -214,6 +217,8 @@ class Goal(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     target_amount_paise: Mapped[int | None] = mapped_column(BigInteger)
     target_date: Mapped[date | None] = mapped_column(Date)
+    # What the user said they had already saved towards it when the goal was set. Progress
+    # adds the transfers into savings matched to the goal since then (app/tools/savings.py).
     progress_amount_paise: Mapped[int | None] = mapped_column(BigInteger)
     status: Mapped[GoalStatus] = mapped_column(
         enum_type(GoalStatus, "goal_status"), default=GoalStatus.ACTIVE, nullable=False

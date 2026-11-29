@@ -1,0 +1,16 @@
+name: goal_progress
+description: >
+  Step C4. E set a Europe trip goal four months ago and has moved ₹25,000 a month into an RD
+  remarked "EUROPE TRIP". Progress comes from those transfers, and Vitta says it's on track.
+personas: [E]
+sessions:
+  - name: check_in
+    turns:
+      - user: "Am I on track for my Europe trip?"
+        expect:
+          tools_include: [get_savings_plan]
+          no_tool_errors: true
+          tool_summary_min: {get_savings_plan: {monthly_target_paise: 1}}
+        expect_openai:
+          response_mentions_any: ["on track"]
+          chart_any: [goals]

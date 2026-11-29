@@ -29,6 +29,7 @@ CATEGORY_LABELS = {
     "atm_cash": "cash withdrawals",
     "fees_charges": "bank fees and charges",
     "card_interest_fees": "credit card interest and GST",
+    "savings_transfer": "transfers into savings",
     "family_support": "money from family",
 }
 

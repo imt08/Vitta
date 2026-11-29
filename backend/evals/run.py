@@ -174,10 +174,13 @@ async def _session_state(session: AsyncSession, user_id: uuid.UUID) -> SessionSt
         .group_by(Memory.kind)
     )
     budget = await session.scalars(select(BudgetLine).where(BudgetLine.user_id == user_id))
+    user = await session.get(User, user_id)
+    target = user.savings_target_paise if user is not None else None
     return SessionState(
         active_goals=int(goals or 0),
         active_memory_kinds={str(kind.value): int(count) for kind, count in rows.all()},
         budget_rupees={line.envelope: line.amount_paise // 100 for line in budget},
+        savings_target_rupees=target // 100 if target is not None else None,
     )
 
 

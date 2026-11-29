@@ -15,6 +15,7 @@ from app.tools.finance import (
     simulate_purchase,
     upcoming_bills_report,
 )
+from app.tools.savings import savings_plan, set_savings_target
 from app.tools.schemas import (
     AnalyzeSpendingInput,
     ComparePeriodsInput,
@@ -22,6 +23,7 @@ from app.tools.schemas import (
     GetGoalsInput,
     GetTransactionsInput,
     SetBudgetInput,
+    SetSavingsTargetInput,
     SimulatePurchaseInput,
     UpcomingBillsInput,
 )
@@ -105,6 +107,22 @@ FINANCE_TOOLS = {
             "changes, saves the proposed budget as it is. Returns the updated budget.",
             SetBudgetInput,
             set_budget,
+        ),
+        ToolDefinition(
+            "get_savings_plan",
+            "How much the user is saving each month (SIPs and transfers into savings) against "
+            "their monthly savings target, and each goal's progress: saved so far, what's left, "
+            "months left, what it needs per month and whether recent transfers keep it on "
+            "track. If no target is set, it suggests 20% of usual income.",
+            EmptyInput,
+            savings_plan,
+        ),
+        ToolDefinition(
+            "set_savings_target",
+            "Save how much the user wants to save each month, in rupees. Returns the updated "
+            "savings plan.",
+            SetSavingsTargetInput,
+            set_savings_target,
         ),
         ToolDefinition(
             "simulate_purchase",
