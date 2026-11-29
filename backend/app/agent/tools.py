@@ -26,6 +26,7 @@ def _summary(result: object) -> dict[str, object]:
             "goal_buffer_needed_paise",
             "room_before_goals_paise",
             "room_after_goals_paise",
+            "total_budget_paise",
         ):
             if key in data:
                 summary[key] = data[key]

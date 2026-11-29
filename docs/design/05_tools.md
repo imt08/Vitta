@@ -147,6 +147,39 @@ PeriodComparison:
 
 **Also (Step 4 follow-up):** the agent-facing `get_upcoming_bills` returns `UpcomingBillsReport` (the bills plus a code-computed `total_paise`). Since prompt v0.3 the total is also split at the end of the India month into `due_this_month_paise` and `due_after_this_month_paise`, because the savings room already counts this month's bills and a 30-day total beside it read as a contradiction.
 
+### `get_budget() → BudgetReport` and `set_budget(changes) → BudgetReport` *(Phase C, Step C3)*
+
+Code: [budget.py](../../backend/app/tools/budget.py).
+
+**What gets a budget:** only flexible spending, in six envelopes: food (delivery and eating out), groceries, shopping, transport, fun and subscriptions, and other (friends and gifts). Rent, EMIs and insurance are fixed costs, and SIPs are savings; the report shows them as context, not as budget lines.
+
+**The proposal** (until the user saves one):
+- **Starting point:** each envelope's *median* month of the last three, rounded to ₹500. The median keeps a phone or a holiday from becoming the budget.
+- **Fit check:** the total is compared with income − fixed costs − a savings set-aside (20% of income, or SIPs if more, until C4).
+- **Trimming:** if it doesn't fit, food, shopping, fun and other are trimmed by at most 20%, and groceries and transport by at most 5%.
+- **Honesty:** if it still doesn't fit, `notes` says so instead of pretending.
+
+**Status per line:**
+- **`over`:** past the budget.
+- **`watch`:** on pace to pass it by more than 10%. The pace projects only day-to-day spending; recurring charges that have already landed are counted once.
+
+**Warnings:**
+- Raised for `watch` lines.
+- Raised for material overages only: at least ₹200 and more than 5%.
+
+**`set_budget`:**
+- **First call:** saves the whole proposal with the requested changes. Changed lines become `source="user"`; the rest stay `"proposed"`.
+- **No changes:** accepts the proposal as it is.
+- **Storage:** amounts are in rupees, stored as `budget_lines` (one per user and envelope).
+
+**Agent and app:**
+- **Intent:** a new `budget` intent.
+- **Chart:** a budget-versus-spent chart.
+- **Prompt:** v0.4 adds how to talk about budgets.
+- **Glance:**
+  - Shows the budget, or the suggestion until one is saved. Suggestions aren't coloured as over or under.
+  - Once a budget is saved, its warnings become the insight, after card interest.
+
 ### `simulate_purchase(user_id, amount_paise, date=today) → AffordabilityCheck`
 
 The Flow 2 workhorse. Combines balance, upcoming bills, and goals into a single check.

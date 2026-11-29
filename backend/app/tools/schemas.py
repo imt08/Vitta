@@ -267,3 +267,52 @@ class AffordabilityCheck(ToolModel):
     headroom_after_purchase_paise: int
     verdict: Literal["comfortable", "tight", "risky", "blocked"]
     reasoning_blocks: list[str]
+
+
+Envelope = Literal["food", "groceries", "shopping", "transport", "fun", "other"]
+
+
+class BudgetLineView(ToolModel):
+    envelope: Envelope
+    label: str
+    budget_paise: int
+    typical_month_paise: int  # average of the last three complete months
+    spent_this_month_paise: int
+    used_pct: int
+    # Spending so far scaled to a whole month; None in the first days, when it means little.
+    on_pace_for_paise: int | None
+    status: Literal["ok", "watch", "over"]
+    source: Literal["proposed", "user"]
+
+
+class BudgetReport(ToolModel):
+    """The monthly budget for flexible spending, and how this month is going against it.
+
+    Fixed costs (rent, EMIs, insurance) and savings (SIPs) aren't budgeted; they're shown as
+    context. Everything is computed in code.
+    """
+
+    status: Literal["proposed", "active"]
+    month: str  # e.g. "November 2026"
+    days_left_in_month: int
+    typical_income_paise: int
+    typical_fixed_costs_paise: int
+    savings_set_aside_paise: int
+    room_for_flexible_paise: int  # income - fixed costs - savings set-aside
+    total_budget_paise: int
+    lines: list[BudgetLineView]
+    warnings: list[str]
+    notes: list[str]
+
+
+class BudgetChange(ToolModel):
+    envelope: Envelope
+    amount_rupees: int = Field(ge=0, le=10_000_000, description="The new monthly amount in rupees.")
+
+
+class SetBudgetInput(ToolModel):
+    changes: list[BudgetChange] = Field(
+        default_factory=list,
+        description="Envelopes the user asked to change. Leave empty when they simply accept "
+        "the proposed budget as it is.",
+    )

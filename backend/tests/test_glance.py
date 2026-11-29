@@ -62,7 +62,7 @@ async def test_safe_to_spend_is_consistent_and_never_above_the_normal_pace(
     assert all(0 <= due.days_until <= 7 or due.kind == "card" for due in glance.dues)
     assert [d.due_date for d in glance.dues] == sorted(d.due_date for d in glance.dues)
     assert glance.month.buckets and all(b.label for b in glance.month.buckets)
-    assert set(glance.asks) == {"safe_to_spend", "month", "dues", "goals", "insight"}
+    assert set(glance.asks) == {"safe_to_spend", "month", "budget", "dues", "goals", "insight"}
 
 
 async def test_month_end_surplus_is_shown_as_left_over_not_as_spend_today(session_factory) -> None:

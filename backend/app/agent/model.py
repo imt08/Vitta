@@ -46,7 +46,8 @@ CHART_RULES = (
     "Choose a chart only then, and only if it shows exactly what they asked about. Good: "
     '"where did my money go?" (spending by category), "can I afford X?" (how the purchase '
     'lands, step by step), "how much can I save this month?" (how the savings room is made '
-    'up), "how does this month compare?" (two periods). Choose none when they ask for one '
+    'up), "how does this month compare?" (two periods), "help me make a budget" or "how am I '
+    "doing on my budget?\" (each envelope against what's spent). Choose none when they ask for one "
     'figure ("how much did I spend on food delivery?" is one number, not a breakdown), for '
     "greetings, reminders, goals or commitments being noted, memory questions, follow-ups that "
     "only adjust a plan, or when no candidate matches the question. Never more than one."
@@ -166,6 +167,8 @@ class OpenAIAgentModel:
             'something ("can I afford", "should I buy", "is it OK to spend").\n'
             "- spending_review: where their money went or how much they spent.\n"
             "- goal_mention: they state or change a savings goal or plan.\n"
+            "- budget: setting up a budget, how they're doing against it, or changing an "
+            "amount in it.\n"
             "- memory_query: what you remember about them.\n"
             "- general_question: anything else about their money.\n"
             "- clarification: only when the request is genuinely ambiguous.\n\n"
@@ -207,6 +210,10 @@ class OpenAIAgentModel:
             "- How much can I save this month: estimate_savings_room. It already accounts for "
             "income, spending so far, bills still due and goals.\n"
             "- Income or salary: get_transactions with category salary (or freelance_income).\n"
+            "- Budgets (setting one up, how this month is going against it): get_budget. When "
+            "the user asks to change an amount, or accepts the proposed budget, call set_budget "
+            "with those changes in rupees (no changes to accept it as proposed). set_budget "
+            "returns the updated budget, so don't also call get_budget.\n"
             "- Something the user said before that isn't in the context: search_memories.\n\n"
             f"{follow_up}"
             f"Intent: {intent.value}\nMessage: {message}\n"
@@ -316,6 +323,28 @@ class OpenAIAgentModel:
 
     async def close(self) -> None:
         await self.client.close()
+
+
+_ENVELOPE_WORDS = {
+    "food": ("food", "swiggy", "zomato", "eating out", "delivery"),
+    "groceries": ("grocer",),
+    "shopping": ("shopping",),
+    "transport": ("transport", "travel to work", "uber", "ola", "cab"),
+    "fun": ("fun", "entertainment", "subscription"),
+    "other": ("friends", "gifts"),
+}
+
+
+def _budget_change(message: str) -> dict[str, object] | None:
+    """Local stand-in for "make food ₹8,000": an envelope word plus an amount."""
+    text = message.lower()
+    amount = _extract_amount_paise(message)
+    if amount is None or amount < 100_00:
+        return None
+    for envelope, words in _ENVELOPE_WORDS.items():
+        if any(word in text for word in words):
+            return {"envelope": envelope, "amount_rupees": amount // 100}
+    return None
 
 
 def _extract_amount_paise(message: str) -> int | None:
@@ -613,6 +642,8 @@ class LocalAgentModel:
             intent = IntentKind.AFFORDABILITY_CHECK
         elif any(term in text for term in ("spending", "spent", "money go", "expenses")):
             intent = IntentKind.SPENDING_REVIEW
+        elif "budget" in text:
+            intent = IntentKind.BUDGET
         elif any(term in text for term in ("remember", "what do you know about me")):
             intent = IntentKind.MEMORY_QUERY
         elif any(term in text for term in ("goal", "save for", "saving for")):
@@ -647,6 +678,12 @@ class LocalAgentModel:
             calls.append(
                 PlannedToolCall(name="analyze_spending", arguments={"window": "last_3_months"})
             )
+        elif intent == IntentKind.BUDGET:
+            change = _budget_change(message)
+            if change is not None:
+                calls.append(PlannedToolCall(name="set_budget", arguments={"changes": [change]}))
+            else:
+                calls.append(PlannedToolCall(name="get_budget"))
         elif "balance" in message.lower():
             calls.append(PlannedToolCall(name="get_balance"))
         elif "bill" in message.lower():
@@ -776,6 +813,21 @@ class LocalAgentModel:
                 f"You spent {_format_inr(total)} in the selected period.{top_text} "
                 "Want me to break down the pattern behind it?"
             )
+        if intent == IntentKind.BUDGET and isinstance(first_result, dict):
+            total = int(first_result.get("total_budget_paise", 0))
+            lines = first_result.get("lines", [])
+            count = len(lines) if isinstance(lines, list) else 0
+            warnings = first_result.get("warnings", [])
+            warning = f" {warnings[0]}" if isinstance(warnings, list) and warnings else ""
+            lead = (
+                "Here's a budget built from what you usually spend"
+                if first_result.get("status") == "proposed"
+                else "Your budget"
+            )
+            return ModelResult(
+                f"{lead}: {_format_inr(total)} a month across {count} areas.{warning} "
+                "Want to change any of them?"
+            )
         if intent == IntentKind.MEMORY_QUERY:
             memories = context.get("memories", [])
             if memories:
@@ -800,6 +852,7 @@ class LocalAgentModel:
         wanted = {
             IntentKind.AFFORDABILITY_CHECK: ("affordability_", "savings_"),
             IntentKind.SPENDING_REVIEW: ("spending_", "comparison_"),
+            IntentKind.BUDGET: ("budget_",),
         }.get(intent, ())
         for candidate in candidates:
             if candidate["chart_id"].startswith(wanted):

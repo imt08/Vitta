@@ -178,9 +178,9 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] A home page that reads at a glance and works on a phone. Tapping any card opens the chat with that topic.
 
 #### Step C3 — Budget planning and tracking
-- [ ] A budget proposed in code from income and the last few months' spending, in a few buckets, adapted to Indian costs (rent, EMIs, SIPs).
-- [ ] The user adjusts it by talking ("make food ₹8,000"), through an agent tool that writes the budget. No forms.
-- [ ] Progress per bucket, with early warnings ("80% of food with 12 days left") on the glance and in chat.
+- [x] A budget proposed in code from income and the last few months' spending, in a few buckets, adapted to Indian costs (rent, EMIs, SIPs).
+- [x] The user adjusts it by talking ("make food ₹8,000"), through an agent tool that writes the budget. No forms.
+- [x] Progress per bucket, with early warnings ("80% of food with 12 days left") on the glance and in chat.
 
 #### Step C4 — Savings planning
 - [ ] A monthly savings target, and goals with dates. Progress comes from transfers recognised in the data.
@@ -333,3 +333,16 @@ One line per finished step: what was done, and what's open.
 - **2026-11-28** — Auth0 parked (tenant and Step 9 later). Built **inline charts** and **streaming replies**. On cheap evals the charts are right on every turn: a chart for "where did my money go", the savings question and the MacBook; none for one-figure questions, reminders or the opener. Over real HTTP, status updates arrive every few seconds, text starts at ~12–16s, and the chart arrives with `done`, ~2s after the text starts. 180 tests.
 - **2026-11-29** — Step C1 done. Processed data model: account institution, mask and limit; transaction channel, counterparty and reference; `transaction_sources` (notification, SMS and statement text in real bank formats); `card_statements` with real cycles, payments and interest (migration `e1f2a3b4c5d6`). Card bill payments are excluded from spending. The five people were rebuilt around their stories (B carries a card balance; D is a recent earner). Cheap-profile openers 5/5, and B's opener now leads with the card-interest leak. 200 tests. Noted: the cheap model sometimes says field names ("weekend multiplier 3.4"). Next: C2, the daily glance.
 - **2026-11-29** — Step C2 done. `GET /v1/glance` (no model call) and a phone-first home screen: safe to spend (20% default savings set-aside, capped at the normal daily pace so a month-end surplus reads as "left over"), one insight by priority, dues in the next 7 days including card minimums, the month by bucket against a typical month, and goals. Tapping a card opens the chat and sends its question. Fixed a dev-mode bug that created two conversations on load. Checked in headless Chrome at phone and desktop widths, and the tap-to-chat flow against the real (cheap) model. Next: C3, budgets.
+- **2026-11-30** — Step C3 done.
+  - **Budgets:** flexible spending only, in six envelopes (migration `f2a3b4c5d6e7`).
+  - **Proposal:** built in code from each envelope's median month, checked against income − fixed costs − a 20% savings set-aside. Trims are capped at 20% and are explained in the budget's notes.
+  - **Changes:** made by talking (`set_budget`); the first change saves the whole budget.
+  - **Status and warnings:** watch and over, computed on pace, which projects only day-to-day spending.
+  - **Agent and app:** a `budget` intent, a budget chart and prompt v0.4. The glance's budget card shows the suggestion, uncoloured, until a budget is saved; after that, warnings become the insight.
+  - **Fixes along the way:**
+    - Rounding down produced warnings everywhere; it now rounds to the nearest ₹500.
+    - One-off purchases set the budget; the mean was replaced by the median.
+    - Subscriptions were projected as overspending.
+  - **Budget scenario (D):** cheap profile 3/3, quality profile 3/3 (*"Done — food is now ₹8,000 a month, and your total flexible budget is ₹21,000…"*).
+  - **Totals:** 229 tests, local evals 39/39.
+  - **Next:** C4, savings planning.

@@ -1,0 +1,30 @@
+name: budget
+description: >
+  Step C3. Asking for a budget gets a proposal built from usual spending (nothing saved yet).
+  Changing one amount by talking saves the whole budget with that change. Persona D, the recent
+  earner, is the person this matters most for.
+personas: [D]
+sessions:
+  - name: first_budget
+    turns:
+      - user: "Can you help me make a budget?"
+        expect:
+          intent: budget
+          tools_include: [get_budget]
+          tools_exclude: [set_budget]
+          no_tool_errors: true
+        expect_openai:
+          chart_any: [budget]
+          response_max_chars: 1200
+
+      - user: "Make my food budget ₹8,000 a month."
+        expect:
+          intent: budget
+          tools_include: [set_budget]
+          no_tool_errors: true
+        expect_openai:
+          response_mentions_any: ["8,000"]
+    after:
+      expect:
+        budget_saved: true
+        budget_lines: {food: 8000}

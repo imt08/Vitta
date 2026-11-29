@@ -35,6 +35,8 @@ Session checks (keys allowed under `after.expect`), evaluated against the databa
     active_goals_min: int
     active_memories_by_kind: {kind: n}     exactly n active memories of that kind
     active_memory_kinds: [kind, ...]       at least one active memory of each kind
+    budget_lines: {envelope: rupees}       the saved budget has exactly these amounts
+    budget_saved: true | false             whether a budget has been saved at all
 """
 
 import re
@@ -311,6 +313,7 @@ class SessionState:
 
     active_goals: int
     active_memory_kinds: dict[str, int]
+    budget_rupees: dict[str, int] = field(default_factory=dict)
 
 
 def run_session_checks(state: SessionState, expect: dict[str, Any]) -> list[Failure]:
@@ -328,6 +331,14 @@ def run_session_checks(state: SessionState, expect: dict[str, Any]) -> list[Fail
             missing = [k for k in _names(value) if not state.active_memory_kinds.get(k)]
             if missing:
                 failures.append((key, f"no active memories of kind {missing}"))
+        elif key == "budget_lines":
+            for envelope, rupees in dict(value).items():
+                saved = state.budget_rupees.get(str(envelope))
+                if saved != int(rupees):
+                    failures.append((key, f"budget for {envelope} is {saved}, wanted {rupees}"))
+        elif key == "budget_saved":
+            if bool(state.budget_rupees) != bool(value):
+                failures.append((key, f"budget saved: {bool(state.budget_rupees)}"))
         else:
             raise ValueError(f"unknown session check {key!r}; see evals/checks.py")
     return failures

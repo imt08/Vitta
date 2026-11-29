@@ -18,6 +18,7 @@ class IntentKind(StrEnum):
     AFFORDABILITY_CHECK = "affordability_check"
     SPENDING_REVIEW = "spending_review"
     GOAL_MENTION = "goal_mention"
+    BUDGET = "budget"
     MEMORY_QUERY = "memory_query"
     GENERAL_QUESTION = "general_question"
     CLARIFICATION = "clarification"

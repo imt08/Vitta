@@ -841,3 +841,37 @@ async def recurring_spending(
     """Recurring spending (rent, EMIs, SIPs, subscriptions) between two dates, positive paise."""
     rows = await _spending_rows(user_id, session, date_from, date_to)
     return sum(-row.amount_paise for row in rows if row.is_recurring)
+
+
+async def income_by_category(
+    user_id: uuid.UUID, session: AsyncSession, date_from: date, date_to: date
+) -> dict[str, int]:
+    """Money in (positive paise) per category between two India dates, inclusive. Card bill
+    payments arriving on a card are moves between the user's own accounts, not income."""
+    start, end_exclusive = _utc_bounds(date_from, date_to)
+    rows = await session.scalars(
+        select(Transaction).where(
+            Transaction.user_id == user_id,
+            Transaction.amount_paise > 0,
+            Transaction.category.not_in(NOT_SPENDING_CATEGORIES),
+            Transaction.occurred_at >= start,
+            Transaction.occurred_at < end_exclusive,
+        )
+    )
+    totals: dict[str, int] = defaultdict(int)
+    for row in rows:
+        totals[row.category or "other"] += row.amount_paise
+    return dict(totals)
+
+
+async def spending_split_by_category(
+    user_id: uuid.UUID, session: AsyncSession, date_from: date, date_to: date
+) -> tuple[dict[str, int], dict[str, int]]:
+    """(recurring, day-to-day) spending per category, positive paise. Recurring charges land
+    once a month, so only the day-to-day part can be projected forward."""
+    recurring: dict[str, int] = defaultdict(int)
+    everyday: dict[str, int] = defaultdict(int)
+    for row in await _spending_rows(user_id, session, date_from, date_to):
+        target = recurring if row.is_recurring else everyday
+        target[row.category or "other"] += -row.amount_paise
+    return dict(recurring), dict(everyday)

@@ -1300,3 +1300,25 @@ a {
     padding-top: 32px;
   }
 }
+
+/* Budget lines on the glance */
+.bucket-bar.budget {
+  background: var(--forest);
+}
+
+.budget-watch .bucket-bar.budget {
+  background: #c9a227;
+}
+
+.budget-over .bucket-bar.budget {
+  background: #8a3a22;
+}
+
+.budget-over .bucket-head span:last-child {
+  color: #8a3a22;
+}
+
+.bucket-head small {
+  color: var(--muted);
+  font-weight: 400;
+}

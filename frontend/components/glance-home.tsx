@@ -83,44 +83,43 @@ function Dues({ glance }: { glance: Glance }) {
   );
 }
 
-function Month({ glance }: { glance: Glance }) {
-  const month = glance.month;
+function Budget({ glance }: { glance: Glance }) {
+  const { budget, month } = glance;
+  const spent = budget.lines.reduce((sum, line) => sum + line.spent_this_month_paise, 0);
+  const proposed = budget.status === "proposed";
   return (
-    <Card ask={glance.asks.month} label={`${month.label} so far`}>
+    <Card
+      ask={glance.asks.budget}
+      label={`${proposed ? "Suggested budget" : "Budget"} · ${month.label}`}
+    >
       <p className="glance-sub strong">
-        {rupees(month.spent_paise)} spent
-        {month.income_paise > 0 ? ` · ${rupees(month.income_paise)} came in` : ""}
-        {month.spent_today_paise > 0 ? ` · ${rupees(month.spent_today_paise)} today` : ""}
+        {rupees(spent)} of {rupees(budget.total_budget_paise)} · {budget.days_left_in_month}{" "}
+        {budget.days_left_in_month === 1 ? "day" : "days"} left
       </p>
+      {proposed ? (
+        <p className="glance-note">
+          Built from what you usually spend. Fixed costs and savings aren&apos;t in it.
+        </p>
+      ) : null}
       <ul className="bucket-list">
-        {month.buckets.map((bucket) => {
-          const scale = Math.max(bucket.spent_paise, bucket.typical_month_paise, 1);
-          return (
-            <li key={bucket.key}>
-              <span className="bucket-head">
-                <span>{bucket.label}</span>
-                <span>{rupees(bucket.spent_paise)}</span>
+        {budget.lines.map((line) => (
+          // A suggestion isn't something the person agreed to, so it isn't marked over or under.
+          <li key={line.envelope} className={proposed ? "" : `budget-${line.status}`}>
+            <span className="bucket-head">
+              <span>{line.label}</span>
+              <span>
+                {rupees(line.spent_this_month_paise)}
+                <small> / {rupees(line.budget_paise)}</small>
               </span>
-              <span className="bucket-track" aria-hidden="true">
-                <span
-                  className={`bucket-bar ${bucket.key}`}
-                  style={{ width: `${(bucket.spent_paise / scale) * 100}%` }}
-                />
-                {bucket.typical_month_paise > 0 ? (
-                  <span
-                    className="bucket-typical"
-                    style={{ left: `${(bucket.typical_month_paise / scale) * 100}%` }}
-                  />
-                ) : null}
-              </span>
-              {bucket.typical_month_paise > 0 ? (
-                <small className="bucket-caption">
-                  usually {rupees(bucket.typical_month_paise)} a month
-                </small>
-              ) : null}
-            </li>
-          );
-        })}
+            </span>
+            <span className="bucket-track" aria-hidden="true">
+              <span
+                className="bucket-bar budget"
+                style={{ width: `${Math.min(100, line.used_pct)}%` }}
+              />
+            </span>
+          </li>
+        ))}
       </ul>
     </Card>
   );
@@ -218,7 +217,7 @@ export function GlanceHome() {
             </Card>
           ) : null}
           <Dues glance={loaded.glance} />
-          <Month glance={loaded.glance} />
+          <Budget glance={loaded.glance} />
           <Goals glance={loaded.glance} />
         </div>
       )}

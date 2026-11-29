@@ -168,6 +168,25 @@ class CardStatement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
 
 
+class BudgetLine(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """One envelope of the user's monthly budget (app/tools/budget.py lists the envelopes)."""
+
+    __tablename__ = "budget_lines"
+    __table_args__ = (UniqueConstraint("user_id", "envelope", name="uq_budget_line_envelope"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    envelope: Mapped[str] = mapped_column(String(40), nullable=False)
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # "proposed": Vitta's suggestion, kept when the user accepted or changed another line.
+    # "user": an amount the user chose.
+    source: Mapped[str] = mapped_column(String(20), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
 class Bill(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "bills"
     __table_args__ = (Index("ix_bills_user_next_expected", "user_id", "next_expected_at"),)

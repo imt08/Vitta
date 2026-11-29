@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.tools.budget import budget_report, set_budget
 from app.tools.finance import (
     analyze_spending,
     compare_periods,
@@ -20,6 +21,7 @@ from app.tools.schemas import (
     EmptyInput,
     GetGoalsInput,
     GetTransactionsInput,
+    SetBudgetInput,
     SimulatePurchaseInput,
     UpcomingBillsInput,
 )
@@ -85,6 +87,24 @@ FINANCE_TOOLS = {
             "month, and this month's goal contributions.",
             EmptyInput,
             estimate_savings_room,
+        ),
+        ToolDefinition(
+            "get_budget",
+            "The user's monthly budget for flexible spending (food, groceries, shopping, "
+            "transport, fun and subscriptions, other) and how this month is going against it: "
+            "spent so far, pace, and warnings. If they haven't set one, it returns a proposal "
+            "built from their usual spending, income, fixed costs and a 20% savings set-aside.",
+            EmptyInput,
+            budget_report,
+        ),
+        ToolDefinition(
+            "set_budget",
+            "Save the user's budget. Changes are new monthly amounts in rupees for named "
+            "envelopes. Food covers delivery and eating out; fun covers entertainment, "
+            "subscriptions and travel; other covers transfers to friends and gifts. With no "
+            "changes, saves the proposed budget as it is. Returns the updated budget.",
+            SetBudgetInput,
+            set_budget,
         ),
         ToolDefinition(
             "simulate_purchase",

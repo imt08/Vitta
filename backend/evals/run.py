@@ -32,7 +32,7 @@ from app.agent.graph import AgentGraphRunner
 from app.agent.model import AgentModel, LocalAgentModel, OpenAIAgentModel
 from app.config import MODEL_PROFILES, TUNING, Tuning, get_settings
 from app.db.base import Base
-from app.db.models import Goal, Memory, User
+from app.db.models import BudgetLine, Goal, Memory, User
 from app.domain.enums import GoalStatus, MemoryStatus
 from app.memory.vector_store import VectorMatch
 from app.repositories.decision_logs import DecisionLogRepository
@@ -173,9 +173,11 @@ async def _session_state(session: AsyncSession, user_id: uuid.UUID) -> SessionSt
         .where(Memory.user_id == user_id, Memory.status == MemoryStatus.ACTIVE)
         .group_by(Memory.kind)
     )
+    budget = await session.scalars(select(BudgetLine).where(BudgetLine.user_id == user_id))
     return SessionState(
         active_goals=int(goals or 0),
         active_memory_kinds={str(kind.value): int(count) for kind, count in rows.all()},
+        budget_rupees={line.envelope: line.amount_paise // 100 for line in budget},
     )
 
 

@@ -41,3 +41,8 @@ def format_inr(paise: int, *, compact: bool = False) -> str:
     if compact and remainder == 0:
         return f"{sign}₹{grouped}"
     return f"{sign}₹{grouped}.{remainder:02d}"
+
+
+def format_inr_whole(paise: int) -> str:
+    """Whole rupees for sentences and headlines: ₹4,275, not ₹4,274.67."""
+    return format_inr(round(paise / 100) * 100, compact=True)

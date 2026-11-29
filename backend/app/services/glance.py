@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.presentation import category_label
 from app.domain.clock import today_ist
 from app.domain.money import format_inr
+from app.tools.budget import budget_report
 from app.tools.finance import (
     analyze_spending,
     card_dues,
@@ -29,6 +30,7 @@ from app.tools.finance import (
 )
 from app.tools.schemas import (
     AnalyzeSpendingInput,
+    BudgetReport,
     CategoryMoMSpike,
     DormantSubscription,
     EmptyInput,
@@ -143,6 +145,8 @@ class Glance(BaseModel):
     month: MonthSoFar
     dues: list[Due]
     goals: list[GoalCard]
+    # The month against the budget: the user's own, or Vitta's suggestion until they set one.
+    budget: BudgetReport
     insight: Insight | None
     savings_paise: int
     card_outstanding_paise: int
@@ -262,7 +266,11 @@ def _buckets(this_month: dict[str, int], history: dict[str, int], months: int) -
 
 
 async def _insight(
-    user_id: uuid.UUID, session: AsyncSession, today: date, last_month: dict[str, int]
+    user_id: uuid.UUID,
+    session: AsyncSession,
+    today: date,
+    last_month: dict[str, int],
+    budget: BudgetReport,
 ) -> tuple[Insight | None, str]:
     """The single most useful thing to notice, and the chat question that goes with it."""
     interest = last_month.get("card_interest_fees", 0)
@@ -276,6 +284,21 @@ async def _insight(
             ),
             "Why isn't my credit card balance going down?",
         )
+    # A warning only counts once the person has set a budget; a suggestion isn't a promise.
+    if budget.status == "active":
+        flagged = [line for line in budget.lines if line.status != "ok"]
+        if flagged and budget.warnings:
+            worst = max(flagged, key=lambda line: line.used_pct)
+            return (
+                Insight(
+                    kind="budget_warning",
+                    title=budget.warnings[0],
+                    detail=f"{len(flagged)} of {len(budget.lines)} budget areas need a look."
+                    if len(flagged) > 1
+                    else "Everything else is on track.",
+                ),
+                f"How can I stay within my {worst.label.lower()} budget?",
+            )
     analysis = await analyze_spending(
         user_id, AnalyzeSpendingInput(window=SpendingWindow.LAST_3_MONTHS), session, as_of=today
     )
@@ -392,7 +415,8 @@ async def build_glance(
         )
         for goal in await get_goals(user_id, GetGoalsInput(), session)
     ]
-    insight, insight_ask = await _insight(user_id, session, today, last_month)
+    budget = await budget_report(user_id, None, session, as_of=today)
+    insight, insight_ask = await _insight(user_id, session, today, last_month, budget)
 
     return Glance(
         as_of=today,
@@ -406,12 +430,16 @@ async def build_glance(
         ),
         dues=dues,
         goals=goals,
+        budget=budget,
         insight=insight,
         savings_paise=balance.total_savings_paise,
         card_outstanding_paise=balance.total_credit_card_outstanding_paise,
         asks={
             "safe_to_spend": "How much can I safely spend for the rest of this month?",
             "month": "Where has my money gone this month?",
+            "budget": "How am I doing on my budget?"
+            if budget.status == "active"
+            else "Help me set up a budget.",
             "dues": "What do I have to pay in the next week?",
             "goals": "Help me set a savings goal." if not goals else "How are my goals going?",
             "insight": insight_ask,
