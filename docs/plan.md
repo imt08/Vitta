@@ -166,12 +166,12 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - **Code computes, the model guides.** Budgets, safe-to-spend, savings targets and priority checks are computed in code. The agent explains and suggests.
 
 #### Step C1 — Processed data model and sample data
-- [ ] Extend the schema to the processed shape:
+- [x] Extend the schema to the processed shape:
   - Accounts: institution and account mask (last 4).
   - Credit cards: credit limit, plus card statements (period, total due, minimum due, due date).
   - Transactions: channel (UPI, card, NEFT, IMPS, ATM, auto-debit, cash), counterparty (merchant or UPI ID), reference, and provenance (source kind, plus the original text as a statement line, SMS or notification).
-- [ ] Rebuild the sample personas, with at least one recent earner (first salary a few months ago). Their raw descriptions look like real narrations and SMS. Each persona tells a story the features can find.
-- [ ] Existing tools, evals and tests still pass on the new data.
+- [x] Rebuild the sample personas, with at least one recent earner (first salary a few months ago). Their raw descriptions look like real narrations and SMS. Each persona tells a story the features can find.
+- [x] Existing tools, evals and tests still pass on the new data.
 
 #### Step C2 — Daily glance (home screen)
 - [ ] `GET /v1/glance`, computed in code: safe to spend today and for the rest of the week, this month's budget progress, bills and card dues in the next 7 days, goal progress, and one insight.
@@ -331,3 +331,4 @@ One line per finished step: what was done, and what's open.
 - **2026-11-28** — Prompt v0.3 fixes both: reminders get "noted, I'll bring it up when you're back around then" (no promise of notifications), and bills are split into this month vs later in code so the figures agree. ISO dates in replies are now rewritten in code ("25 Dec"). New eval checks guard both. Priya on quality: 7/7 (48K tokens); on cheap 6/7 (nano still sometimes subtracts amounts itself). 153 tests. Next: the hand-run demo, then Step 8.
 - **2026-11-28** — Step 8 done in code: Auth0 RS256 verification with an async JWKS cache, `POST /v1/auth/sync` (creates the account, seeds a persona chosen by hashing `sub`, email from `/userinfo`), `GET /v1/me`, `users.is_dev` (migration `d4e8f1a2b3c5`) from `DEV_EMAILS`, and the inspector endpoints gated to developers in production. 16 new tests with locally signed tokens: valid, expired, wrong audience or issuer, unknown or forged key, HS256, unsynced user, missing token, dev gate, email conflict. 168 tests. Still open: create the Auth0 tenant (user). Next: Step 9.
 - **2026-11-28** — Auth0 parked (tenant and Step 9 later). Built **inline charts** and **streaming replies**. On cheap evals the charts are right on every turn: a chart for "where did my money go", the savings question and the MacBook; none for one-figure questions, reminders or the opener. Over real HTTP, status updates arrive every few seconds, text starts at ~12–16s, and the chart arrives with `done`, ~2s after the text starts. 180 tests.
+- **2026-11-29** — Step C1 done. Processed data model: account institution, mask and limit; transaction channel, counterparty and reference; `transaction_sources` (notification, SMS and statement text in real bank formats); `card_statements` with real cycles, payments and interest (migration `e1f2a3b4c5d6`). Card bill payments are excluded from spending. The five people were rebuilt around their stories (B carries a card balance; D is a recent earner). Cheap-profile openers 5/5, and B's opener now leads with the card-interest leak. 200 tests. Noted: the cheap model sometimes says field names ("weekend multiplier 3.4"). Next: C2, the daily glance.

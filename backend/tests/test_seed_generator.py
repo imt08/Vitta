@@ -24,7 +24,8 @@ def test_each_profile_has_a_distinct_financial_shape() -> None:
         for code in "ABCDE"
     }
 
-    assert {len(seed.accounts) for seed in generated.values()} >= {1, 2, 4}
+    assert {len(seed.accounts) for seed in generated.values()} >= {2, 4}
+    assert all(seed.card_statements for seed in generated.values())  # everyone has a card
     assert len({seed.profile_name for seed in generated.values()}) == 5
 
 

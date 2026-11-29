@@ -6,7 +6,7 @@ from typing import cast
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Account, Bill, Transaction, User
+from app.db.models import Account, Bill, CardStatement, Transaction, TransactionSource, User
 from app.domain.enums import DataSource
 from app.seed.generator import generate_seed
 
@@ -53,6 +53,10 @@ async def seed_user(
                 name=row.name,
                 kind=row.kind,
                 current_balance_paise=row.current_balance_paise,
+                institution=row.institution,
+                account_mask=row.account_mask,
+                credit_limit_paise=row.credit_limit_paise,
+                statement_day=row.statement_day,
             )
             for row in generated.accounts
         ]
@@ -71,9 +75,43 @@ async def seed_user(
                 category_confidence=1.0,
                 merchant=row.merchant,
                 is_recurring=row.is_recurring,
+                channel=row.channel.value,
+                counterparty=row.counterparty,
+                reference=row.reference,
                 transaction_metadata=row.metadata,
             )
             for row in generated.transactions
+        ]
+    )
+    await session.flush()  # transactions before the sources that point at them
+    session.add_all(
+        [
+            TransactionSource(
+                id=uuid.uuid5(row.id, f"source:{index}"),
+                user_id=user_id,
+                transaction_id=row.id,
+                kind=source.kind.value,
+                sender=source.sender,
+                raw_text=source.raw_text,
+                received_at=source.received_at,
+            )
+            for row in generated.transactions
+            for index, source in enumerate(row.sources)
+        ]
+    )
+    session.add_all(
+        [
+            CardStatement(
+                id=row.id,
+                user_id=user_id,
+                account_id=row.account_id,
+                period_start=row.period_start,
+                period_end=row.period_end,
+                total_due_paise=row.total_due_paise,
+                minimum_due_paise=row.minimum_due_paise,
+                due_date=row.due_date,
+            )
+            for row in generated.card_statements
         ]
     )
     session.add_all(

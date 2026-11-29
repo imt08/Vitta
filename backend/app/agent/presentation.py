@@ -28,6 +28,8 @@ CATEGORY_LABELS = {
     "interest_income": "interest income",
     "atm_cash": "cash withdrawals",
     "fees_charges": "bank fees and charges",
+    "card_interest_fees": "credit card interest and GST",
+    "family_support": "money from family",
 }
 
 

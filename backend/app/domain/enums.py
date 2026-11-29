@@ -63,3 +63,24 @@ class CategorySource(StrEnum):
     LLM = "llm"
     MANUAL_OVERRIDE = "manual_override"
     CATALOG = "catalog"
+
+
+class TransactionChannel(StrEnum):
+    """How money moved, as stated in the source text."""
+
+    UPI = "upi"
+    CARD = "card"  # a card swipe or online card payment
+    NEFT = "neft"
+    IMPS = "imps"
+    NACH = "nach"  # auto-debit mandates: EMIs, SIPs, insurance premiums
+    BBPS = "bbps"  # bill payments: electricity, postpaid
+    STANDING_INSTRUCTION = "standing_instruction"  # recurring card charges (subscriptions)
+    CARD_CHARGES = "card_charges"  # finance charges, fees and their GST, on a card statement
+    INTERNAL = "internal"  # card bill payments and transfers between the user's own accounts
+
+
+class SourceKind(StrEnum):
+    BANK_STATEMENT = "bank_statement"
+    CARD_STATEMENT = "card_statement"
+    SMS = "sms"
+    UPI_NOTIFICATION = "upi_notification"

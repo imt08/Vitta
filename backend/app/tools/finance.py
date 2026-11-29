@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Account, Bill, Goal, Transaction
+from app.db.models import Account, Bill, CardStatement, Goal, Transaction
 from app.domain.clock import IST, today_ist
 from app.domain.enums import AccountKind, GoalStatus
 from app.domain.money import format_inr
@@ -16,6 +16,7 @@ from app.tools.schemas import (
     BalanceAccount,
     BalanceReport,
     BillView,
+    CardDueView,
     CategoryDifference,
     CategoryMoMSpike,
     CategorySpend,
@@ -42,6 +43,10 @@ from app.tools.schemas import (
     UpcomingBillsReport,
     WeekdayVsWeekendSpike,
 )
+
+# Paying a card bill moves money between the user's own accounts; it is not spending.
+CARD_PAYMENT_CATEGORY = "credit_card_payment"
+NOT_SPENDING_CATEGORIES = (CARD_PAYMENT_CATEGORY,)
 
 
 def _start_of_month(value: date) -> date:
@@ -133,6 +138,14 @@ async def get_balance(
                 name=account.name,
                 kind=account.kind.value,
                 current_balance_paise=account.current_balance_paise,
+                institution=account.institution,
+                account_mask=account.account_mask,
+                credit_limit_paise=account.credit_limit_paise,
+                available_credit_paise=(
+                    max(0, account.credit_limit_paise - account.current_balance_paise)
+                    if account.credit_limit_paise is not None
+                    else None
+                ),
             )
             for account in sorted(accounts, key=lambda item: item.name)
         ],
@@ -162,6 +175,8 @@ async def get_transactions(
             category=row.category,
             merchant=row.merchant,
             is_recurring=row.is_recurring,
+            channel=row.channel,
+            counterparty=row.counterparty,
         )
         for row in rows
     ]
@@ -222,7 +237,69 @@ async def upcoming_bills_report(
         total_paise=total,
         due_this_month_paise=this_month,
         due_after_this_month_paise=total - this_month,
+        card_dues=[
+            due
+            for due in await card_dues(user_id, session, as_of=today)
+            if due.status != "paid" and due.due_date <= today + timedelta(days=query.horizon_days)
+        ],
     )
+
+
+async def card_dues(
+    user_id: uuid.UUID, session: AsyncSession, *, as_of: date | None = None
+) -> list[CardDueView]:
+    """Each card's latest statement, with payments made since it was generated."""
+    today = as_of or today_ist()
+    cards = list(
+        await session.scalars(
+            select(Account).where(
+                Account.user_id == user_id, Account.kind == AccountKind.CREDIT_CARD
+            )
+        )
+    )
+    dues: list[CardDueView] = []
+    for account in cards:
+        latest = await session.scalar(
+            select(CardStatement)
+            .where(
+                CardStatement.user_id == user_id,
+                CardStatement.account_id == account.id,
+                CardStatement.period_end <= today,
+            )
+            .order_by(CardStatement.period_end.desc())
+            .limit(1)
+        )
+        if latest is None:
+            continue
+        after, until = _utc_bounds(latest.period_end + timedelta(days=1), today)
+        paid = sum(
+            row.amount_paise
+            for row in await session.scalars(
+                select(Transaction).where(
+                    Transaction.user_id == user_id,
+                    Transaction.account_id == account.id,
+                    Transaction.category == CARD_PAYMENT_CATEGORY,
+                    Transaction.amount_paise > 0,
+                    Transaction.occurred_at >= after,
+                    Transaction.occurred_at < until,
+                )
+            )
+        )
+        still_due = max(0, latest.total_due_paise - paid)
+        dues.append(
+            CardDueView(
+                account_id=account.id,
+                card_name=account.name,
+                statement_period_end=latest.period_end,
+                due_date=latest.due_date,
+                total_due_paise=latest.total_due_paise,
+                minimum_due_paise=latest.minimum_due_paise,
+                paid_since_statement_paise=paid,
+                still_due_paise=still_due,
+                status="paid" if still_due == 0 else "part_paid" if paid else "unpaid",
+            )
+        )
+    return sorted(dues, key=lambda due: due.due_date)
 
 
 def _as_ist_date(moment: datetime) -> date:
@@ -263,6 +340,8 @@ async def _spending_rows(
     statement = select(Transaction).where(
         Transaction.user_id == user_id,
         Transaction.amount_paise < 0,
+        # Paying a card bill moves money; the spending was counted when the card was used.
+        Transaction.category.not_in(NOT_SPENDING_CATEGORIES),
         Transaction.occurred_at >= start,
         Transaction.occurred_at < end_exclusive,
     )

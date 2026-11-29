@@ -18,7 +18,12 @@ class BalanceAccount(ToolModel):
     account_id: uuid.UUID
     name: str
     kind: str
+    # Savings: money available. Credit card: what's owed right now.
     current_balance_paise: int
+    institution: str | None = None
+    account_mask: str | None = None  # last digits, as statements and SMS show them
+    credit_limit_paise: int | None = None
+    available_credit_paise: int | None = None
 
 
 class BalanceReport(ToolModel):
@@ -54,6 +59,8 @@ class TransactionView(ToolModel):
     category: str | None
     merchant: str | None
     is_recurring: bool
+    channel: str | None = None  # upi, card, neft, imps, nach, bbps, ...
+    counterparty: str | None = None  # UPI ID, payee or card merchant string
 
 
 class UpcomingBillsInput(ToolModel):
@@ -68,6 +75,20 @@ class BillView(ToolModel):
     frequency: str
 
 
+class CardDueView(ToolModel):
+    """A credit card's latest statement and how much of it is still to pay."""
+
+    account_id: uuid.UUID
+    card_name: str
+    statement_period_end: date
+    due_date: date
+    total_due_paise: int
+    minimum_due_paise: int
+    paid_since_statement_paise: int
+    still_due_paise: int
+    status: Literal["unpaid", "part_paid", "paid"]
+
+
 class UpcomingBillsReport(ToolModel):
     """What the agent gets: the bills plus their total, summed in code so the model never adds."""
 
@@ -78,6 +99,9 @@ class UpcomingBillsReport(ToolModel):
     # month" already allows for the first part, so the second is what's left to plan for.
     due_this_month_paise: int
     due_after_this_month_paise: int
+    # Card statements due in the window (or overdue) and not yet paid in full. Kept apart from
+    # the bills above: card spending is already counted when it happens.
+    card_dues: list[CardDueView] = Field(default_factory=list)
 
 
 class GetGoalsInput(ToolModel):

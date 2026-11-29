@@ -80,6 +80,12 @@ class Account(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     # outstanding debt. Both are stored as non-negative paise and interpreted by kind.
     current_balance_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
+    # What statements and SMS identify an account by: the bank and the last 4 digits.
+    institution: Mapped[str | None] = mapped_column(String(80))
+    account_mask: Mapped[str | None] = mapped_column(String(8))
+    # Credit cards only: the limit, and the day of the month each statement is generated.
+    credit_limit_paise: Mapped[int | None] = mapped_column(BigInteger)
+    statement_day: Mapped[int | None] = mapped_column(Integer)
 
 
 class Transaction(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -105,9 +111,61 @@ class Transaction(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     category_confidence: Mapped[float | None] = mapped_column(Float)
     merchant: Mapped[str | None] = mapped_column(String(255))
     is_recurring: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # How the money moved (TransactionChannel), who was on the other side (a UPI ID, payee or
+    # card merchant string), and the bank's reference (UPI ref, UTR, NACH ref). All three are
+    # in the source text; processing only pulls them out.
+    channel: Mapped[str | None] = mapped_column(String(20))
+    counterparty: Mapped[str | None] = mapped_column(String(255))
+    reference: Mapped[str | None] = mapped_column(String(64))
     transaction_metadata: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONType, default=dict, nullable=False
     )
+
+
+class TransactionSource(UUIDPrimaryKeyMixin, Base):
+    """One original record a transaction was built from, kept verbatim.
+
+    A single payment can arrive several times (a UPI app notification, a bank SMS, then a
+    statement line). Processing merges them into one transaction and keeps each source here,
+    so every number can be checked against what the bank actually said.
+    """
+
+    __tablename__ = "transaction_sources"
+    __table_args__ = (Index("ix_transaction_sources_transaction", "transaction_id"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    transaction_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)  # SourceKind
+    # SMS sender ID ("AD-HDFCBK"), notifying app ("Google Pay"), or the statement's bank.
+    sender: Mapped[str | None] = mapped_column(String(60))
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CardStatement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """A credit card statement's summary, as printed on it."""
+
+    __tablename__ = "card_statements"
+    __table_args__ = (
+        UniqueConstraint("account_id", "period_end", name="uq_card_statement_period"),
+        Index("ix_card_statements_user_due", "user_id", "due_date"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
+    )
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    total_due_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    minimum_due_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)
 
 
 class Bill(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

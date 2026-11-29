@@ -66,8 +66,15 @@ async def test_balance_report_uses_account_kind_semantics(seeded_session) -> Non
     report = await get_balance(user.id, EmptyInput(), session)
 
     assert report.total_savings_paise == rupees_to_paise(185000)
-    assert report.total_credit_card_outstanding_paise == rupees_to_paise(17800)
-    assert report.net_position_paise == rupees_to_paise(167200)
+    cards = [a for a in report.accounts if a.kind == "credit_card"]
+    assert report.total_credit_card_outstanding_paise == sum(c.current_balance_paise for c in cards)
+    assert report.total_credit_card_outstanding_paise > 0
+    assert report.net_position_paise == (
+        report.total_savings_paise - report.total_credit_card_outstanding_paise
+    )
+    for card in cards:
+        assert card.credit_limit_paise is not None and card.account_mask
+        assert card.available_credit_paise == card.credit_limit_paise - card.current_balance_paise
 
 
 async def test_transaction_queries_are_filtered_and_tenant_scoped(seeded_session) -> None:

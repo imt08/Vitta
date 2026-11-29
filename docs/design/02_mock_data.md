@@ -4,6 +4,37 @@
 
 The seeded data each new user gets on signup. **Mock data quality is upstream of every v0 demo** — generic ₹500 transactions won't produce *"your weekend food delivery is 3x your weekday"*, which is exactly the insight Flow 0 depends on.
 
+## As built: the processed data model (Phase C, Step C1, 2026-11-29)
+
+The sample data is now the **processed form** a future pipeline would store after reading a person's bank statements, card statements, transaction SMS and UPI app notifications. It includes only fields those sources really give, plus what processing derives (category, clean merchant).
+
+**Accounts** carry `institution`, `account_mask` (the last digits statements and SMS use) and, for cards, `credit_limit_paise` and `statement_day`.
+
+**Transactions** carry:
+- `channel`: upi, card, neft, imps, nach, bbps, standing_instruction, card_charges or internal (`TransactionChannel`);
+- `counterparty`: the UPI ID, payee name or card merchant string;
+- `reference`: UPI ref, UTR or NACH ref;
+- `description_raw`: the statement narration, in that bank's layout, e.g. HDFC `UPI-SWIGGY-swiggy@icici-ICIC0000…`, ICICI `UPI/<ref>/Payment From Phone/…`, SBI `TO TRANSFER-UPI/DR/…`.
+
+**`transaction_sources`** keeps every original record a transaction was merged from, verbatim: the UPI app notification (Google Pay, PhonePe, Paytm), the bank's SMS with its real sender ID (`AD-HDFCBK`, `VK-ICICIT`, …), and the statement line. A typical UPI payment has all three. The current month's bank transactions have only an SMS and a notification, because statements are uploaded monthly. Unbilled card purchases have only the SMS. Code: [formats.py](../../backend/app/seed/formats.py).
+
+**`card_statements`** records period, total due, minimum due (5% plus charges, at least ₹200) and due date (20 days after the statement). Cards run real cycles:
+- purchases;
+- the statement;
+- a bill payment from savings, in full, the minimum or a fixed amount;
+- finance charges (3.75% a month) plus 18% GST on any balance carried over.
+
+Each bill payment appears twice, as a savings debit and a card credit, both with category `credit_card_payment`. **It is never spending**: `_spending_rows` excludes it, because the spending was counted when the card was used. The `get_upcoming_bills` tool now also returns `card_dues` (latest statement, paid since, still due).
+
+**The people** (full stories in [profiles.py](../../backend/app/seed/profiles.py)):
+- **A:** a few years in; house fund, weekend food delivery, a dormant ₹299 app.
+- **B:** carries about ₹1 lakh on a card and pays ₹15,000 a cycle, of which about a quarter is interest and GST.
+- **C:** a freelancer with uneven NEFT and UPI client payments.
+- **D:** a recent earner. Stipend and family money until four months ago, then a first salary and rent. A first card two months ago, with food delivery growing about 18% a month. No emergency fund.
+- **E:** stable, with two cards paid in full; Vitta shouldn't invent problems.
+
+The profile sections below are the original v0 descriptions. Where they differ, profiles.py is authoritative.
+
 ## Purpose
 
 - Give every new v0 user a realistic Indian financial picture to chat against.

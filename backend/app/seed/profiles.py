@@ -1,7 +1,16 @@
+"""The sample people. Each one has a story the features should be able to find.
+
+Amounts are monthly unless stated. "months ago" counts back from the as-of month: 0 is the
+current month and 5 the oldest of the six generated months.
+"""
+
 from dataclasses import dataclass, field
+from typing import Literal
 
 from app.domain.enums import AccountKind, BillFrequency
 from app.domain.money import rupees_to_paise
+
+OLDEST_MONTH = 5
 
 
 @dataclass(frozen=True)
@@ -9,7 +18,20 @@ class AccountSpec:
     key: str
     name: str
     kind: AccountKind
+    # Savings: the balance today. Credit card: the outstanding balance at the start of the
+    # six months (zero unless the person was already carrying debt); today's is computed.
     balance_paise: int
+    institution: str  # a key of formats.BANK_NAMES or formats.CARD_ISSUERS
+    mask: str
+    credit_limit_paise: int | None = None
+    statement_day: int | None = None
+    # Cards: how the bill gets paid each month, and from which account.
+    pays: Literal["full", "minimum", "fixed"] = "full"
+    fixed_payment_paise: int | None = None  # for pays="fixed"
+    paid_from: str | None = None
+    # Cards: opened this many months ago (None: before the generated window).
+    opened_months_ago: int | None = None
+    upi_app: str = "Google Pay"
 
 
 @dataclass(frozen=True)
@@ -19,6 +41,8 @@ class RecurringSpec:
     amount_paise: int
     day_of_month: int
     metadata: dict[str, str] = field(default_factory=dict)
+    active_from_months_ago: int = OLDEST_MONTH
+    active_until_months_ago: int = 0
 
 
 @dataclass(frozen=True)
@@ -30,6 +54,10 @@ class VariableSpendSpec:
     transactions_per_month: int
     weekend_multiplier: float = 1.0
     is_credit: bool = False
+    # Compounding month-on-month change, e.g. 0.15 for spending that creeps up 15% a month.
+    growth_per_month: float = 0.0
+    active_from_months_ago: int = OLDEST_MONTH
+    active_until_months_ago: int = 0
 
 
 @dataclass(frozen=True)
@@ -54,6 +82,7 @@ class OneOffSpec:
 class ProfileDefinition:
     code: str
     name: str
+    story: str
     accounts: tuple[AccountSpec, ...]
     recurring: tuple[RecurringSpec, ...]
     variable_spend: tuple[VariableSpendSpec, ...]
@@ -65,13 +94,33 @@ def rs(value: int | str) -> int:
     return rupees_to_paise(value)
 
 
+FOOD = ("swiggy", "zomato")
+GROCERIES = ("blinkit", "bigbasket", "instamart")
+RIDES = ("uber", "ola", "metro")
+FRIENDS = ("friend_transfer", "friend_transfer_2")
+
+
 PROFILES: dict[str, ProfileDefinition] = {
     "A": ProfileDefinition(
         code="A",
-        name="Salaried 28, single, mild avoidance",
+        name="Salaried 28, a few years in",
+        story=(
+            "Steady salary, rent and a SIP. Saving towards a house. Food delivery spikes on "
+            "weekends, and a ₹299 app subscription hasn't been used in months."
+        ),
         accounts=(
-            AccountSpec("savings", "HDFC Savings", AccountKind.SAVINGS, rs(185000)),
-            AccountSpec("credit", "HDFC Credit Card", AccountKind.CREDIT_CARD, rs(17800)),
+            AccountSpec("savings", "HDFC Savings", AccountKind.SAVINGS, rs(185000), "HDFC", "4821"),
+            AccountSpec(
+                "credit",
+                "HDFC Millennia Credit Card",
+                AccountKind.CREDIT_CARD,
+                0,
+                "HDFC_CARD",
+                "4417",
+                credit_limit_paise=rs(200000),
+                statement_day=18,
+                paid_from="savings",
+            ),
         ),
         recurring=(
             RecurringSpec("salary_acme", "savings", rs(140000), 1),
@@ -83,24 +132,18 @@ PROFILES: dict[str, ProfileDefinition] = {
             RecurringSpec("spotify", "credit", -rs(119), 16),
             RecurringSpec("prime", "credit", -rs(125), 21),
             RecurringSpec(
-                "mindfulness",
-                "credit",
-                -rs(299),
-                19,
-                metadata={"last_used_days_ago": "125"},
+                "mindfulness", "credit", -rs(299), 19, metadata={"last_used_days_ago": "125"}
             ),
         ),
         variable_spend=(
-            VariableSpendSpec("food_delivery", ("swiggy", "zomato"), "credit", rs(8000), 14, 3.0),
-            VariableSpendSpec(
-                "groceries", ("blinkit", "bigbasket", "instamart"), "credit", rs(6000), 7
-            ),
-            VariableSpendSpec("transport", ("uber", "ola", "metro"), "credit", rs(3000), 10),
+            VariableSpendSpec("food_delivery", FOOD, "credit", rs(8000), 14, 3.0),
+            VariableSpendSpec("groceries", GROCERIES, "credit", rs(6000), 7),
+            VariableSpendSpec("transport", RIDES, "savings", rs(3000), 10),
             VariableSpendSpec(
                 "shopping_discretionary", ("amazon", "myntra"), "credit", rs(6000), 4
             ),
-            VariableSpendSpec("dining_out", ("restaurant",), "credit", rs(4500), 4, 1.8),
-            VariableSpendSpec("friend_transfer", ("friend_transfer",), "savings", rs(2500), 4),
+            VariableSpendSpec("dining_out", ("restaurant", "cafe"), "credit", rs(4500), 4, 1.8),
+            VariableSpendSpec("friend_transfer", FRIENDS, "savings", rs(2500), 4),
         ),
         bills=(
             BillSpec("Rent", "savings", rs(35000), 5),
@@ -111,46 +154,90 @@ PROFILES: dict[str, ProfileDefinition] = {
     ),
     "B": ProfileDefinition(
         code="B",
-        name="Salaried 31, married, EMI-heavy",
+        name="Salaried 29, carrying a credit card balance",
+        story=(
+            "Has carried a card balance of about ₹1 lakh for months and pays a fixed ₹15,000 "
+            "each cycle, more than the minimum. But roughly a quarter of it goes on interest and "
+            "GST, and new spending on the card keeps the balance from shrinking. A phone bought "
+            "on the card three months ago added to it."
+        ),
         accounts=(
-            AccountSpec("savings", "ICICI Savings", AccountKind.SAVINGS, rs(142000)),
-            AccountSpec("credit", "ICICI Credit Card", AccountKind.CREDIT_CARD, rs(28500)),
+            AccountSpec(
+                "savings",
+                "ICICI Savings",
+                AccountKind.SAVINGS,
+                rs(38000),
+                "ICICI",
+                "7710",
+                upi_app="PhonePe",
+            ),
+            AccountSpec(
+                "credit",
+                "ICICI Amazon Pay Credit Card",
+                AccountKind.CREDIT_CARD,
+                rs(92000),
+                "ICICI_CARD",
+                "3008",
+                credit_limit_paise=rs(150000),
+                statement_day=12,
+                pays="fixed",
+                fixed_payment_paise=rs(15000),
+                paid_from="savings",
+            ),
         ),
         recurring=(
-            RecurringSpec("salary_northstar", "savings", rs(180000), 1),
-            RecurringSpec("home_loan", "savings", -rs(40000), 4),
-            RecurringSpec("car_loan", "savings", -rs(12000), 8),
-            RecurringSpec("rent", "savings", -rs(20000), 5),
-            RecurringSpec("sip", "savings", -rs(10000), 10),
-            RecurringSpec("term_insurance", "savings", -rs(3500), 15),
+            RecurringSpec("salary_northstar", "savings", rs(95000), 1),
+            RecurringSpec("rent_upi", "savings", -rs(22000), 4),
+            RecurringSpec("personal_loan", "savings", -rs(9500), 7),
+            RecurringSpec("airtel", "savings", -rs(799), 20),
             RecurringSpec("netflix", "credit", -rs(649), 12),
-            RecurringSpec("prime", "credit", -rs(125), 21),
+            RecurringSpec("spotify", "credit", -rs(119), 16),
         ),
         variable_spend=(
-            VariableSpendSpec("groceries", ("bigbasket", "blinkit"), "credit", rs(13000), 12),
-            VariableSpendSpec("food_delivery", ("swiggy", "zomato"), "credit", rs(7000), 10, 2.0),
-            VariableSpendSpec("transport", ("uber", "ola"), "credit", rs(5500), 10),
+            VariableSpendSpec("food_delivery", FOOD, "credit", rs(4500), 10, 2.0),
+            VariableSpendSpec("groceries", GROCERIES, "savings", rs(7000), 9),
             VariableSpendSpec(
-                "shopping_discretionary", ("amazon", "flipkart"), "credit", rs(9000), 5
+                "shopping_discretionary", ("amazon", "flipkart"), "credit", rs(3500), 3
             ),
-            VariableSpendSpec("fuel", ("fuel",), "credit", rs(5500), 4),
-            VariableSpendSpec("leisure", ("bookmyshow", "restaurant"), "credit", rs(4500), 4, 1.5),
+            VariableSpendSpec("dining_out", ("restaurant", "cafe"), "savings", rs(3500), 4, 1.5),
+            VariableSpendSpec("transport", ("uber", "ola"), "savings", rs(3000), 9),
+            VariableSpendSpec("friend_transfer", FRIENDS, "savings", rs(2000), 3),
         ),
         bills=(
-            BillSpec("Home loan EMI", "savings", rs(40000), 4),
-            BillSpec("Car loan EMI", "savings", rs(12000), 8),
-            BillSpec("Rent", "savings", rs(20000), 5),
-            BillSpec("Mutual fund SIP", "savings", rs(10000), 10),
-            BillSpec("School fees", "savings", rs(18000), 20, BillFrequency.QUARTERLY),
+            BillSpec("Rent", "savings", rs(22000), 4),
+            BillSpec("Personal loan EMI", "savings", rs(9500), 7),
+            BillSpec("Airtel postpaid", "savings", rs(799), 20),
         ),
-        one_offs=(OneOffSpec("pharmacy", "credit", -rs(32000), 2, 17),),
+        one_offs=(OneOffSpec("electronics", "credit", -rs(32000), 3, 17),),
     ),
     "C": ProfileDefinition(
         code="C",
-        name="Freelancer 26, variable income",
+        name="Freelancer 26, irregular income",
+        story=(
+            "Income arrives in uneven client payments, some by NEFT and some by UPI. Several "
+            "software subscriptions on the card, a laptop bought three months ago."
+        ),
         accounts=(
-            AccountSpec("savings", "SBI Savings", AccountKind.SAVINGS, rs(97000)),
-            AccountSpec("credit", "Slice Credit", AccountKind.CREDIT_CARD, rs(12400)),
+            AccountSpec(
+                "savings",
+                "SBI Savings",
+                AccountKind.SAVINGS,
+                rs(97000),
+                "SBI",
+                "3392",
+                upi_app="PhonePe",
+            ),
+            AccountSpec(
+                "credit",
+                "SBI SimplyCLICK Credit Card",
+                AccountKind.CREDIT_CARD,
+                0,
+                "SBI_CARD",
+                "9054",
+                credit_limit_paise=rs(80000),
+                statement_day=3,
+                paid_from="savings",
+            ),
         ),
         recurring=(
             RecurringSpec("rent", "savings", -rs(18000), 5),
@@ -162,16 +249,16 @@ PROFILES: dict[str, ProfileDefinition] = {
         variable_spend=(
             VariableSpendSpec(
                 "freelance_income",
-                ("client_payment",),
+                ("client_payment", "client_payment_upi"),
                 "savings",
                 rs(110000),
                 3,
                 is_credit=True,
             ),
-            VariableSpendSpec("food_delivery", ("swiggy", "zomato"), "credit", rs(9000), 14, 2.5),
+            VariableSpendSpec("food_delivery", FOOD, "credit", rs(9000), 14, 2.5),
             VariableSpendSpec("groceries", ("blinkit", "instamart"), "credit", rs(5000), 7),
-            VariableSpendSpec("transport", ("uber", "ola"), "credit", rs(3500), 9),
-            VariableSpendSpec("friend_transfer", ("friend_transfer",), "savings", rs(6000), 8),
+            VariableSpendSpec("transport", ("uber", "ola"), "savings", rs(3500), 9),
+            VariableSpendSpec("friend_transfer", FRIENDS, "savings", rs(6000), 8),
             VariableSpendSpec("shopping_discretionary", ("amazon",), "credit", rs(7000), 4),
         ),
         bills=(
@@ -184,44 +271,136 @@ PROFILES: dict[str, ProfileDefinition] = {
     ),
     "D": ProfileDefinition(
         code="D",
-        name="Recent grad 24, first job",
-        accounts=(AccountSpec("savings", "HDFC Savings", AccountKind.SAVINGS, rs(42000)),),
-        recurring=(
-            RecurringSpec("salary_acme", "savings", rs(70000), 1),
-            RecurringSpec("rent", "savings", -rs(15000), 5),
-            RecurringSpec("sip", "savings", -rs(3000), 10),
-            RecurringSpec("laptop_emi", "savings", -rs(8900), 14),
-            RecurringSpec("netflix", "savings", -rs(199), 12),
+        name="Recent earner 23, first job four months ago",
+        story=(
+            "An internship stipend and help from family until four months ago, then a first "
+            "salary. Rent started with the job. A first credit card two months ago, and most "
+            "spending moved onto it. Food delivery is growing every month. No budget, no "
+            "emergency fund, no investments yet."
         ),
-        variable_spend=(
-            VariableSpendSpec("food_delivery", ("swiggy", "zomato"), "savings", rs(10000), 17, 3.2),
-            VariableSpendSpec("groceries", ("blinkit", "instamart"), "savings", rs(3500), 6),
-            VariableSpendSpec("transport", ("uber", "metro"), "savings", rs(4500), 12),
-            VariableSpendSpec("leisure", ("bookmyshow", "restaurant"), "savings", rs(4500), 5, 2.0),
-            VariableSpendSpec(
-                "shopping_discretionary", ("amazon", "myntra"), "savings", rs(5500), 4
+        accounts=(
+            AccountSpec(
+                "savings",
+                "Kotak 811 Savings",
+                AccountKind.SAVINGS,
+                rs(26000),
+                "KOTAK",
+                "6150",
+                upi_app="Paytm",
+            ),
+            AccountSpec(
+                "credit",
+                "HDFC Swiggy Credit Card",
+                AccountKind.CREDIT_CARD,
+                0,
+                "HDFC_CARD",
+                "2290",
+                credit_limit_paise=rs(50000),
+                statement_day=20,
+                paid_from="savings",
+                opened_months_ago=2,
             ),
         ),
+        recurring=(
+            RecurringSpec("internship_stipend", "savings", rs(15000), 2, active_until_months_ago=4),
+            RecurringSpec("family_support", "savings", rs(12000), 3, active_until_months_ago=4),
+            RecurringSpec("salary_brightpath", "savings", rs(62000), 1, active_from_months_ago=3),
+            RecurringSpec("rent_upi", "savings", -rs(14000), 5, active_from_months_ago=3),
+            RecurringSpec("laptop_emi", "savings", -rs(4500), 14, active_from_months_ago=3),
+            RecurringSpec("spotify", "savings", -rs(119), 16),
+            RecurringSpec("netflix", "savings", -rs(199), 12, active_until_months_ago=2),
+            RecurringSpec("netflix", "credit", -rs(199), 12, active_from_months_ago=1),
+        ),
+        variable_spend=(
+            # Before the card: everything by UPI from savings.
+            VariableSpendSpec(
+                "food_delivery",
+                FOOD,
+                "savings",
+                rs(4000),
+                9,
+                3.2,
+                growth_per_month=0.18,
+                active_until_months_ago=2,
+            ),
+            VariableSpendSpec(
+                "shopping_discretionary",
+                ("amazon", "myntra"),
+                "savings",
+                rs(2500),
+                2,
+                active_until_months_ago=2,
+            ),
+            # After the card: food and shopping on it, and growing.
+            VariableSpendSpec(
+                "food_delivery",
+                FOOD,
+                "credit",
+                rs(8000),
+                16,
+                3.2,
+                growth_per_month=0.18,
+                active_from_months_ago=1,
+            ),
+            VariableSpendSpec(
+                "shopping_discretionary",
+                ("amazon", "myntra"),
+                "credit",
+                rs(6500),
+                4,
+                active_from_months_ago=1,
+            ),
+            VariableSpendSpec("groceries", ("blinkit", "instamart"), "savings", rs(3000), 6),
+            VariableSpendSpec("transport", ("uber", "metro"), "savings", rs(3500), 12),
+            VariableSpendSpec("leisure", ("bookmyshow",), "savings", rs(1500), 2, 2.0),
+            VariableSpendSpec("dining_out", ("cafe", "restaurant"), "savings", rs(3000), 5, 2.0),
+            VariableSpendSpec("friend_transfer", FRIENDS, "savings", rs(2500), 5),
+        ),
         bills=(
-            BillSpec("Rent", "savings", rs(15000), 5),
-            BillSpec("Laptop EMI", "savings", rs(8900), 14),
-            BillSpec("Mutual fund SIP", "savings", rs(3000), 10),
+            BillSpec("Rent", "savings", rs(14000), 5),
+            BillSpec("Laptop EMI", "savings", rs(4500), 14),
         ),
     ),
     "E": ProfileDefinition(
         code="E",
-        name="Stable 33, comfortable, dashboard-avoidant",
+        name="Salaried 33, stable and saving well",
+        story=(
+            "High income, two savings accounts and two cards paid in full every month, a large "
+            "SIP and insurance. Nothing is wrong: Vitta shouldn't invent problems. One big "
+            "holiday booking three months ago."
+        ),
         accounts=(
-            AccountSpec("hdfc", "HDFC Savings", AccountKind.SAVINGS, rs(420000)),
-            AccountSpec("kotak", "Kotak Savings", AccountKind.SAVINGS, rs(185000)),
-            AccountSpec("credit", "HDFC Credit Card", AccountKind.CREDIT_CARD, rs(42000)),
-            AccountSpec("amex", "Amex Credit Card", AccountKind.CREDIT_CARD, rs(31000)),
+            AccountSpec("hdfc", "HDFC Savings", AccountKind.SAVINGS, rs(420000), "HDFC", "1029"),
+            AccountSpec("kotak", "Kotak Savings", AccountKind.SAVINGS, rs(185000), "KOTAK", "5567"),
+            AccountSpec(
+                "credit",
+                "HDFC Regalia Credit Card",
+                AccountKind.CREDIT_CARD,
+                0,
+                "HDFC_CARD",
+                "8812",
+                credit_limit_paise=rs(500000),
+                statement_day=25,
+                paid_from="hdfc",
+            ),
+            AccountSpec(
+                "amex",
+                "Amex Membership Rewards Card",
+                AccountKind.CREDIT_CARD,
+                0,
+                "AMEX",
+                "41006",
+                credit_limit_paise=rs(400000),
+                statement_day=9,
+                paid_from="hdfc",
+            ),
         ),
         recurring=(
             RecurringSpec("salary_northstar", "hdfc", rs(250000), 1),
             RecurringSpec("rent", "hdfc", -rs(50000), 5),
             RecurringSpec("sip", "hdfc", -rs(30000), 10),
             RecurringSpec("term_insurance", "hdfc", -rs(5000), 15),
+            RecurringSpec("health_insurance", "kotak", -rs(2100), 18),
             RecurringSpec("gym", "amex", -rs(4500), 7),
             RecurringSpec("netflix", "credit", -rs(649), 12),
             RecurringSpec("spotify", "credit", -rs(119), 16),
@@ -230,8 +409,8 @@ PROFILES: dict[str, ProfileDefinition] = {
             RecurringSpec("adobe", "amex", -rs(2200), 11),
         ),
         variable_spend=(
-            VariableSpendSpec("dining_out", ("restaurant",), "amex", rs(16000), 10, 2.0),
-            VariableSpendSpec("food_delivery", ("swiggy", "zomato"), "credit", rs(9000), 12, 2.0),
+            VariableSpendSpec("dining_out", ("restaurant", "cafe"), "amex", rs(16000), 10, 2.0),
+            VariableSpendSpec("food_delivery", FOOD, "credit", rs(9000), 12, 2.0),
             VariableSpendSpec("groceries", ("bigbasket", "blinkit"), "credit", rs(11000), 10),
             VariableSpendSpec("transport", ("uber", "ola"), "amex", rs(8000), 14),
             VariableSpendSpec(
@@ -243,7 +422,7 @@ PROFILES: dict[str, ProfileDefinition] = {
             BillSpec("Rent", "hdfc", rs(50000), 5),
             BillSpec("Mutual fund SIP", "hdfc", rs(30000), 10),
             BillSpec("Term insurance", "hdfc", rs(5000), 15),
-            BillSpec("Gym", "amex", rs(4500), 7),
+            BillSpec("Health insurance", "kotak", rs(2100), 18),
         ),
         one_offs=(OneOffSpec("makemytrip", "amex", -rs(145000), 3, 9),),
     ),
