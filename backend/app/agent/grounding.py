@@ -45,10 +45,26 @@ def _round_for_people(paise: int) -> int:
     return sign * ((abs(paise) + 50) // 100 * 100)
 
 
+def _as_money_fields(value: dict[str, Any]) -> dict[str, Any]:
+    """A metric shaped {"unit": "paise", "value": n} (app/metrics) reads like a `*_paise`
+    field, so it's formatted and grounded the same way; ratios are rounded for people."""
+    number = value.get("value")
+    if isinstance(number, bool) or not isinstance(number, int | float):
+        return value
+    if value.get("unit") == "paise":
+        converted = {k: v for k, v in value.items() if k != "value"}
+        converted["value_paise"] = round(number)
+        return converted
+    if value.get("unit") == "ratio":
+        return {**value, "value": round(number, 2)}
+    return value
+
+
 def present_money(value: Any) -> Any:
     """Copy of `value` ready for a prompt: every `*_paise` int becomes a formatted `*_inr`
     string (whole rupees from ₹100 up), and category codes become words."""
     if isinstance(value, dict):
+        value = _as_money_fields(value)
         presented: dict[str, Any] = {}
         for key, item in value.items():
             if (
@@ -93,7 +109,7 @@ def known_amounts(sources: Iterable[Any]) -> set[int]:
 
     def walk(value: Any, key: str = "") -> None:
         if isinstance(value, dict):
-            for child_key, child in value.items():
+            for child_key, child in _as_money_fields(value).items():
                 walk(child, str(child_key))
         elif isinstance(value, list):
             for child in value:

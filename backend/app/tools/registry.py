@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from app.metrics.profile import financial_profile_tool
 from app.tools.budget import budget_report, set_budget
 from app.tools.finance import (
     analyze_spending,
@@ -134,6 +135,18 @@ FINANCE_TOOLS = {
             "from the data, e.g. employer health cover).",
             EmptyInput,
             savings_priorities,
+        ),
+        ToolDefinition(
+            "get_financial_profile",
+            "The user's whole financial picture: every metric (income, spending, savings rate, "
+            "emergency months, card and loan debt, EMIs, investments and asset mix, net worth, "
+            "life and health cover, dependents, goals), each with its basis (data, user_stated "
+            "or unknown) and what it leaves out, which data layers are present, and twelve "
+            "months of history (income, spending, savings rate, net worth). Use it for "
+            "questions about the overall picture, trends over months, net worth, investments, "
+            "insurance cover, or anything weighing several areas at once.",
+            EmptyInput,
+            financial_profile_tool,
         ),
         ToolDefinition(
             "simulate_purchase",

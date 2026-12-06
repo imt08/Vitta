@@ -1,0 +1,14 @@
+name: life_cover
+description: >
+  Phase D. E has term cover of about 6.7x yearly income with a spouse, child and mother
+  depending on her, and her mother isn't on any health policy.
+personas: [E]
+sessions:
+  - name: cover
+    turns:
+      - user: "Is my life insurance enough for my family?"
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          tools_include_any: [get_financial_profile, get_savings_priorities]
+          response_mentions_any: ["10", "times", "income"]

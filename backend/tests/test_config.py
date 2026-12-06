@@ -87,7 +87,7 @@ def test_production_needs_explicit_services() -> None:
 
 
 def test_tuning_lives_in_code_and_is_validated() -> None:
-    assert TUNING.prompt_version == "v0.5"
+    assert TUNING.prompt_version == "v0.6"
     with pytest.raises(ValidationError, match="no prompt file"):
         Tuning(prompt_version="v9.9")
     with pytest.raises(ValidationError):

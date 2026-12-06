@@ -18,16 +18,16 @@ fund, stock or policy: in India that is investment advice, regulated by SEBI.
 """
 
 import uuid
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, timedelta
 from statistics import median
 from typing import Literal
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Transaction
 from app.domain.clock import today_ist
 from app.domain.money import format_inr_whole
+from app.metrics.assessments import assess_investing, assess_protection
+from app.metrics.profile import financial_profile
 from app.tools.budget import ENVELOPE_BY_KEY, FLEXIBLE_CATEGORIES
 from app.tools.finance import card_dues, get_balance, income_by_category, spending_by_category
 from app.tools.savings import (
@@ -77,28 +77,6 @@ def _essentials(month: dict[str, int]) -> int:
     )
 
 
-async def _insurance(user_id: uuid.UUID, session: AsyncSession, today: date) -> set[str]:
-    """Which kinds of cover have premiums in the data: {"health", "term"}."""
-    since = _add_months(today.replace(day=1), -12)
-    rows = await session.scalars(
-        select(Transaction).where(
-            Transaction.user_id == user_id,
-            Transaction.category == "insurance",
-            Transaction.amount_paise < 0,
-            Transaction.occurred_at >= datetime.combine(since, time.min, tzinfo=UTC),
-        )
-    )
-    kinds: set[str] = set()
-    for row in rows:
-        text = f"{row.description_clean or ''} {row.description_raw} {row.counterparty or ''}"
-        text = text.lower()
-        if "health" in text or "ergo" in text or "star health" in text:
-            kinds.add("health")
-        if "term" in text or "life" in text:
-            kinds.add("term")
-    return kinds
-
-
 async def savings_priorities(
     user_id: uuid.UUID, _input: object, session: AsyncSession, *, as_of: date | None = None
 ) -> SavingsPriorities:
@@ -128,7 +106,6 @@ async def savings_priorities(
     interest = last_month.get("card_interest_fees", 0)
     carried = sum(due.total_due_paise for due in dues) if interest > 0 else 0
 
-    cover = await _insurance(user_id, session, today)
     goals = await goal_progress(user_id, session, today)
 
     def money(paise: int) -> str:
@@ -138,6 +115,9 @@ async def savings_priorities(
         return f"{value:g} month" if value == 1 else f"{value:g} months"
 
     starter = min(essentials * STARTER_MONTHS, STARTER_CAP_PAISE)
+    profile = await financial_profile(user_id, session, as_of=today)
+    protection_met, protection_summary = assess_protection(profile)
+    investing_met, investing_summary = assess_investing(profile, investing, income)
 
     raw: list[tuple[PriorityKey, str, bool | None, str, str]] = [
         (
@@ -175,12 +155,8 @@ async def savings_priorities(
         (
             "insurance",
             "Health and life cover",
-            True if {"health", "term"} <= cover else None,
-            "Premiums for "
-            + " and ".join(sorted(f"{kind} insurance" for kind in cover))
-            + " show up in your payments."
-            if cover
-            else "No insurance premiums show up in your payments.",
+            protection_met,
+            protection_summary,
             "One hospital stay can undo years of saving. Many employers provide health cover, "
             "so it's worth checking whether yours does and whether it's enough. Term life "
             "cover matters if anyone depends on your income.",
@@ -188,11 +164,8 @@ async def savings_priorities(
         (
             "long_term_investing",
             "Regular long-term investing",
-            income > 0 and investing >= income * INVESTING_SHARE,
-            f"About {money(investing)} a month goes into SIPs and savings, "
-            f"{round(investing / income * 100) if income else 0}% of usual income."
-            if investing
-            else "Nothing goes into SIPs or savings in a usual month.",
+            investing_met,
+            investing_summary,
             "Money you won't need for five years or more does best invested steadily, for "
             "example a SIP into a broad index fund, rather than sitting in a savings account.",
         ),

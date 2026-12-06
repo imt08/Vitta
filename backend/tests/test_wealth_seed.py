@@ -18,9 +18,10 @@ from app.db.models import (
     User,
     UserFact,
 )
+from app.domain.loans import emi, outstanding
 from app.seed.profiles import PROFILES
 from app.seed.service import seed_user
-from app.seed.wealth import emi, generate_wealth, outstanding
+from app.seed.wealth import generate_wealth
 
 AS_OF = date(2026, 12, 7)
 USER = uuid.UUID("44444444-4444-4444-4444-444444444444")

@@ -1,0 +1,13 @@
+name: coverage_estimate
+description: >
+  Phase D. C told Vitta "about ₹6 lakh in mutual funds" but uploaded nothing: the answer must
+  present it as C's own estimate.
+personas: [C]
+sessions:
+  - name: estimate
+    turns:
+      - user: "How much do I have invested?"
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          response_mentions_any: ["you told", "you mentioned", "your estimate", "you said", "estimate"]

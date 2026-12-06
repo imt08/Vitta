@@ -78,3 +78,14 @@ def test_correct_and_lightly_rounded_amounts_pass() -> None:
 def test_amounts_the_model_worked_out_itself_are_flagged() -> None:
     # ₹50,000 = rent + SIP: arithmetic the model shouldn't do on its own.
     assert ungrounded_amounts("Together that's ₹50,000.", {3_500_000, 1_500_000}) == ["₹50,000"]
+
+
+def test_metric_values_in_paise_are_formatted_and_grounded() -> None:
+    from app.agent.grounding import known_amounts, present_money, ungrounded_amounts
+
+    metric = {"key": "liquid_savings", "unit": "paise", "value": 3_800_000.0}
+    ratio = {"key": "life_cover_multiple", "unit": "ratio", "value": 6.6667}
+    shown = present_money([metric, ratio])
+    assert shown[0]["value_inr"] == "₹38,000" and "value" not in shown[0]
+    assert shown[1]["value"] == 6.67
+    assert not ungrounded_amounts("Your savings are ₹38,000.", known_amounts([metric]))

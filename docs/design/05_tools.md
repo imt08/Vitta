@@ -147,6 +147,46 @@ PeriodComparison:
 
 **Also (Step 4 follow-up):** the agent-facing `get_upcoming_bills` returns `UpcomingBillsReport` (the bills plus a code-computed `total_paise`). Since prompt v0.3 the total is also split at the end of the India month into `due_this_month_paise` and `due_after_this_month_paise`, because the savings room already counts this month's bills and a 30-day total beside it read as a contradiction.
 
+### The metrics layer and `get_financial_profile` *(Phase D, Step D1)*
+
+Code: [app/metrics/](../../backend/app/metrics/).
+
+- **Coverage** ([coverage.py](../../backend/app/metrics/coverage.py)) covers each data layer: told,
+  bank, cards, loans, investments, insurance and household.
+  - **Status:** one of
+    - `present`;
+    - `partial`, when something is only half-seen, like SIPs without a holdings statement or
+      premiums without policies;
+    - `told`, from what the user said;
+    - `none`, when a full bank history shows no EMIs;
+    - `missing`.
+  - **Also:** sources, freshness (stale after 45 days), and the one action that would complete the
+    layer.
+- **Profile** ([profile.py](../../backend/app/metrics/profile.py)):
+  - **Metrics:** every metric has a value or `None`, its basis (`data`, `user_stated`,
+    `estimated`, `unknown`), what it covers and what's missing.
+  - **Unknown is never zero.** Net worth is computed from what's known and lists what it
+    leaves out.
+  - **History:** twelve months of income, spending, investing, savings rate and net worth,
+    with the current month marked partial.
+  - **How past values are worked out:** bank balances are worked back from transactions,
+    card balances likewise, loans come from their amortisation schedules, and holdings from
+    their month-end values. Completed months are stored as `metric_snapshots`.
+- **Assessments** ([assessments.py](../../backend/app/metrics/assessments.py)): code-computed
+  verdicts on protection and investing.
+  - **Protection:** own health cover beyond the employer's, term cover of about 10× yearly
+    income when anyone depends on the income, and every dependent on a health policy.
+  - **Where they're used:** the priority ladder and the agent's profile tool both use them, so
+    a verdict is the same everywhere.
+- **Agent:**
+  - Every turn's context includes a compact profile: headline metrics with their basis, plus
+    what each layer covers and how to complete it.
+  - `get_financial_profile` returns the full profile with its assessments.
+  - Prompt v0.6 says to name unknowns and what would show them, to label what the user told
+    us, and to say what a total leaves out.
+- **Presentation:** a metric shaped `{"unit": "paise", "value": n}` is formatted and grounded
+  like any `*_paise` field.
+
 ### `get_savings_priorities() → SavingsPriorities` *(Phase C, Step C5)*
 
 Code: [priorities.py](../../backend/app/tools/priorities.py).

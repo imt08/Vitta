@@ -10,7 +10,7 @@ so in `covers` and `missing`.
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from statistics import median
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -30,8 +30,8 @@ from app.db.models import (
 )
 from app.domain.clock import IST
 from app.domain.enums import AccountKind, Basis
+from app.domain.loans import outstanding
 from app.metrics.coverage import Coverage, coverage
-from app.seed.wealth import outstanding
 from app.tools.budget import ENVELOPE_BY_KEY, FLEXIBLE_CATEGORIES
 from app.tools.finance import (
     INCOME_CATEGORIES,
@@ -485,6 +485,14 @@ async def financial_profile(
             protection_basis,
         ),
         _metric(
+            "dependents",
+            "protection",
+            "People who depend on your income",
+            "count",
+            len(dependents) if members else None,
+            Basis.USER_STATED,
+        ),
+        _metric(
             "dependents_without_health_cover",
             "protection",
             "Dependents not on any health policy",
@@ -640,3 +648,22 @@ async def _store_snapshots(
                 )
             )
     await session.flush()
+
+
+class ProfileWithAssessments(FinancialProfile):
+    # Verdicts computed in code (app/metrics/assessments.py), e.g. whether life cover is enough.
+    assessments: list[Any] = []
+
+
+async def financial_profile_tool(
+    user_id: uuid.UUID, _input: object, session: AsyncSession
+) -> ProfileWithAssessments:
+    """The agent's get_financial_profile tool: the whole profile as of today in India, with
+    the code's verdicts on protection and investing, so the model doesn't judge cover alone."""
+    from app.domain.clock import today_ist
+    from app.metrics.assessments import assessments
+
+    profile = await financial_profile(user_id, session, as_of=today_ist())
+    return ProfileWithAssessments(
+        **profile.model_dump(), assessments=[a.model_dump() for a in assessments(profile)]
+    )

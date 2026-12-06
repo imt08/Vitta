@@ -7,12 +7,12 @@ for a given seed, person and as-of date.
 
 import calendar
 import hashlib
-import math
 import random
 import uuid
 from dataclasses import dataclass
 from datetime import date
 
+from app.domain.loans import emi, outstanding
 from app.seed.profiles import OLDEST_MONTH, HoldingSpec, LoanSpec, ProfileDefinition
 
 
@@ -104,24 +104,6 @@ def _add_years(day: date, years: int) -> date:
         return day.replace(year=day.year + years)
     except ValueError:  # 29 Feb
         return day.replace(year=day.year + years, day=28)
-
-
-def emi(principal: int, annual_rate: float, months: int) -> int:
-    if annual_rate == 0:
-        return math.ceil(principal / months)
-    r = annual_rate / 12
-    return round(principal * r * (1 + r) ** months / ((1 + r) ** months - 1))
-
-
-def outstanding(principal: int, annual_rate: float, months: int, paid: int) -> int:
-    """What's still owed after `paid` EMIs, from the amortisation schedule."""
-    if paid >= months:
-        return 0
-    if annual_rate == 0:
-        return principal - math.ceil(principal / months) * paid
-    r = annual_rate / 12
-    payment = emi(principal, annual_rate, months)
-    return max(0, round(principal * (1 + r) ** paid - payment * ((1 + r) ** paid - 1) / r))
 
 
 def _values(

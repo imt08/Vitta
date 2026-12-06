@@ -116,3 +116,46 @@ async def test_partial_layers_say_what_they_can_see(session_factory) -> None:
     # No loans and no EMIs anywhere: a genuine zero, from data.
     loans = profile.get("loans_outstanding")
     assert loans.value == 0 and loans.basis == Basis.DATA
+
+
+async def test_the_agent_sees_unknowns_as_unknown(session_factory) -> None:
+    from app.metrics.summary import profile_for_agent
+
+    profile, _ = await _profile(session_factory, "B")
+    summary = profile_for_agent(profile)
+    assert summary["metrics"]["investments_value_paise"] == "unknown"
+    assert summary["metrics"]["net_worth_leaves_out"] == ["investments"]
+    assert summary["data_coverage"]["investments"].startswith("missing")
+    assert "CAS" in summary["data_coverage"]["investments"]
+
+
+async def test_profile_endpoint_serves_the_development_user() -> None:
+    from httpx2 import ASGITransport, AsyncClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    app = create_app(
+        Settings(
+            database_url="sqlite+aiosqlite:///:memory:",
+            qdrant_url="http://127.0.0.1:1",
+            dev_auth0_id="dev|profile",
+        )
+    )
+    async with app.router.lifespan_context(app):
+        async with app.state.database.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        async with app.state.database.session_factory() as session:
+            user = User(auth0_id="dev|profile", email="profile@example.com")
+            session.add(user)
+            await session.flush()
+            await seed_user(session, user.id, "E", seed="profile-api", as_of=date.today())
+            await session.commit()
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://testserver"
+        ) as client:
+            response = await client.get("/v1/profile")
+    assert response.status_code == 200
+    body = response.json()
+    assert {"coverage", "metrics", "history"} <= set(body)
+    assert len(body["history"]) == 12

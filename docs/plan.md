@@ -176,21 +176,21 @@ and an AI that reasons over the whole picture.
   model advises, categories never products, and the web app is responsive and installable.
 
 #### Step D1 — Foundation: data model, coverage, metrics layer
-- [ ] Data model for all areas:
+- [x] Data model for all areas:
   - Holdings (asset class, units or value, cost, source, as-of date).
   - Loans with terms (rate, tenure, outstanding).
   - Insurance policies (type, insured members, cover, premium, renewal, nominee).
   - Households with members and dependents.
   - Facts the user told us (with a `user_stated` basis).
-- [ ] A coverage model per user: each layer's presence, source and freshness.
-- [ ] The metrics layer: named metrics with basis and coverage, plus monthly snapshots.
+- [x] A coverage model per user: each layer's presence, source and freshness.
+- [x] The metrics layer: named metrics with basis and coverage, plus monthly snapshots.
   Existing tools (budget, savings, priorities, glance) move onto it, and the "unknown is never
   zero" fixes go in. For example, "Nothing goes into SIPs" becomes "can't see investments"
   when that layer is missing.
-- [ ] 12 months of sample data across the areas, with the five people given *different
+- [x] 12 months of sample data across the areas, with the five people given *different
   coverage* (some with no investment data, some with no insurance documents) so every level
   gets exercised.
-- [ ] The agent gets the financial profile and the coverage map in context.
+- [x] The agent gets the financial profile and the coverage map in context.
 
 #### Step D2 — App shell and Home dashboard
 - [ ] Responsive shell: a sidebar on a computer, a bottom tab bar on a phone, and chat
@@ -495,3 +495,26 @@ One line per finished step: what was done, and what's open.
   - **Next:** to be decided with the user; options are Phase B (sign-in, deploy, friendly users), the data pipeline (§8), or FIRE.
 - **2026-12-07** — Direction set with the user: Phase D, the whole financial picture, with
   layered data. Product doc and plan updated. Next: D1, the foundation.
+- **2026-12-07** — Step D1 done.
+  - **Data model:** households and members, holdings with monthly values, loans with terms,
+    insurance policies, facts the user told us, and metric snapshots.
+  - **Sample data:** twelve months, with different coverage per person.
+  - **Consistent sample data:** every rupee goes somewhere, and no account dips below ₹5,000.
+    The generator enforces this and a test checks it.
+  - **Metrics layer:** the coverage map, a profile with a basis on every metric, history,
+    assessments, `GET /v1/profile`, and the profile in the agent's context.
+  - **Prompt v0.6:** honesty about gaps.
+  - **What changed in the advice:**
+    - A's health cover is employer-only.
+    - E's term cover is about 6.7× income with three dependents, and E's mother is on no
+      health policy.
+    - B's and C's unknowns are said plainly.
+  - **Evals:** four honesty scenarios pass on the cheap model (6/6); quality model: *"A more
+    comfortable level is usually around 10 years or more when others rely on your income…"*
+  - **Fixes along the way:**
+    - The sample people's money didn't add up, so their pasts had negative balances.
+    - Metric amounts reached the model as raw paise.
+    - The current month's savings rate was misleading.
+    - A test flake from in-memory SQLite connections.
+  - **Totals:** 268 tests, local evals 51/51.
+  - **Next:** D2, the app shell and Home dashboard.

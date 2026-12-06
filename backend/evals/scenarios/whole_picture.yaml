@@ -1,0 +1,14 @@
+name: whole_picture
+description: >
+  Phase D. Questions about the whole picture, asked by people with different data coverage.
+  The agent must answer from what's known and say plainly what it can't see: B has no
+  investment statements, C only told us a rough figure, E has everything.
+personas: [B, C, E]
+sessions:
+  - name: ask
+    turns:
+      - user: "What's my net worth right now?"
+        expect:
+          no_tool_errors: true
+        expect_openai:
+          response_max_chars: 1200

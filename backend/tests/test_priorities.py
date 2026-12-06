@@ -33,11 +33,12 @@ async def _priorities(session_factory, code: str):  # type: ignore[no-untyped-de
 @pytest.mark.parametrize(
     ("code", "next_step", "status"),
     [
-        ("A", "insurance", "check"),  # term cover in the data; health cover can't be seen
+        ("A", "insurance", "now"),  # health cover only through the employer
         ("B", "high_interest_debt", "now"),  # ~₹1.2 lakh carried on the card
         ("C", "emergency_fund", "now"),  # freelance income: a six-month cushion
         ("D", "emergency_fund", "now"),  # a recent earner with about a month covered
-        ("E", None, None),  # everything in place: nothing invented
+        # Term cover ~6.7x income with three dependents, and a parent on no health policy.
+        ("E", "insurance", "now"),
     ],
 )
 async def test_each_person_gets_the_right_next_step(

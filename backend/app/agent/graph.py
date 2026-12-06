@@ -20,6 +20,8 @@ from app.domain.clock import today_ist
 from app.domain.enums import MemoryKind
 from app.memory.service import MemoryService
 from app.memory.vector_store import MemoryVectorStore
+from app.metrics.profile import financial_profile
+from app.metrics.summary import profile_for_agent
 from app.repositories.conversations import ConversationRepository
 from app.repositories.decision_logs import DecisionLogRepository
 from app.repositories.goals import GoalRepository
@@ -256,8 +258,12 @@ class AgentGraphRunner:
                 today - timedelta(days=COMMITMENT_WINDOW_DAYS),
                 today + timedelta(days=COMMITMENT_WINDOW_DAYS),
             )
+            # The whole picture, honest about gaps: headline metrics with their basis, and what
+            # each data layer covers (app/metrics). Unknown values say "unknown", never 0.
+            profile = await financial_profile(state["user_id"], session, as_of=today)
             context: dict[str, object] = {
                 "today": today.isoformat(),
+                "financial_profile": profile_for_agent(profile),
                 "messages": [
                     {"role": message.role.value, "content": message.content} for message in history
                 ],
