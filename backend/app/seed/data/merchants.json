@@ -48,5 +48,12 @@
   {"key": "school_fees", "merchant": "School fees", "category": "education", "bank_channel": "neft", "payee": "DPS EAST BANGALORE", "note": "FEES"},
   {"key": "electronics", "merchant": "Croma", "category": "electronics", "bank_channel": "upi", "upi_name": "INFINITI RETAIL", "vpa": "croma@hdfcbank", "card_descriptor": "CROMA INFINITI RETAIL BANGALORE IN"},
   {"key": "europe_trip_rd", "merchant": "Europe trip RD", "category": "savings_transfer", "bank_channel": "imps", "payee": "SELF HDFC RD XX7781", "note": "EUROPE TRIP"},
-  {"key": "lic_premium", "merchant": "Endowment policy premium", "category": "insurance", "bank_channel": "nach", "payee": "LIFE INSURANCE PREMIUM ENDOWMENT"}
+  {"key": "lic_premium", "merchant": "Endowment policy premium", "category": "insurance", "bank_channel": "nach", "payee": "LIFE INSURANCE PREMIUM ENDOWMENT"},
+  {"key": "house_fund_rd", "merchant": "House fund RD", "category": "savings_transfer", "bank_channel": "imps", "payee": "SELF HDFC RD XX5530", "note": "HOUSE FUND"},
+  {"key": "parents_b", "merchant": "Parents", "category": "family_transfer", "bank_channel": "upi", "upi_name": "RAMESH SHARMA", "vpa": "rameshsharma61@oksbi", "note": "for home"},
+  {"key": "parents_c", "merchant": "Parents", "category": "family_transfer", "bank_channel": "upi", "upi_name": "MEENA PATEL", "vpa": "meenapatel@okaxis", "note": "monthly"},
+  {"key": "parents_e", "merchant": "Lata (mother)", "category": "family_transfer", "bank_channel": "upi", "upi_name": "LATA IYER", "vpa": "lataiyer58@okhdfcbank", "note": "household"},
+  {"key": "mf_lumpsum", "merchant": "Mutual fund purchase", "category": "investment_other", "bank_channel": "upi", "upi_name": "MF UTILITIES", "vpa": "mfutilities@icici", "note": "lumpsum"},
+  {"key": "parents_d", "merchant": "Parents", "category": "family_transfer", "bank_channel": "upi", "upi_name": "SURESH KUMAR", "vpa": "sureshk1962@okhdfcbank", "note": "for home"},
+  {"key": "ppf_deposit", "merchant": "PPF deposit", "category": "savings_transfer", "bank_channel": "imps", "payee": "SELF PPF A/C XX2091", "note": "PPF"}
 ]

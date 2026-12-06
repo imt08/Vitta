@@ -742,7 +742,8 @@ async def simulate_purchase(
     )
 
 
-INCOME_CATEGORIES = ("salary", "freelance_income")
+# A student's family support is their income, as a stipend or salary is later.
+INCOME_CATEGORIES = ("salary", "freelance_income", "family_support")
 
 
 async def estimate_savings_room(

@@ -65,7 +65,8 @@ async def test_balance_report_uses_account_kind_semantics(seeded_session) -> Non
 
     report = await get_balance(user.id, EmptyInput(), session)
 
-    assert report.total_savings_paise == rupees_to_paise(185000)
+    savings = [a for a in report.accounts if a.kind == "savings"]
+    assert report.total_savings_paise == sum(a.current_balance_paise for a in savings) > 0
     cards = [a for a in report.accounts if a.kind == "credit_card"]
     assert report.total_credit_card_outstanding_paise == sum(c.current_balance_paise for c in cards)
     assert report.total_credit_card_outstanding_paise > 0

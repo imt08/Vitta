@@ -195,6 +195,8 @@ PROFILES: dict[str, ProfileDefinition] = {
         ),
         recurring=(
             RecurringSpec("salary_acme", "savings", rs(140000), 1),
+            # Where the rest of the salary goes: the house fund.
+            RecurringSpec("house_fund_rd", "savings", -rs(42000), 3),
             RecurringSpec("rent", "savings", -rs(35000), 5),
             RecurringSpec("sip", "savings", -rs(15000), 10),
             RecurringSpec("term_insurance", "savings", -rs(2500), 15),
@@ -233,6 +235,14 @@ PROFILES: dict[str, ProfileDefinition] = {
                 annual_return=0.12,
                 monthly_volatility=0.03,
                 identifier="FOLIO 9123456/71",
+            ),
+            HoldingSpec(
+                "recurring_deposit",
+                "Recurring deposit (house fund)",
+                "bank_statement",
+                0,
+                rs(42000),
+                annual_return=0.068,
             ),
             HoldingSpec(
                 "epf",
@@ -303,7 +313,8 @@ PROFILES: dict[str, ProfileDefinition] = {
         ),
         recurring=(
             RecurringSpec("salary_northstar", "savings", rs(95000), 1),
-            RecurringSpec("rent_upi", "savings", -rs(22000), 4),
+            RecurringSpec("parents_b", "savings", -rs(31000), 2),
+            RecurringSpec("rent_upi", "savings", -rs(26000), 4),
             RecurringSpec("personal_loan", "savings", -rs(9500), 7),
             RecurringSpec("airtel", "savings", -rs(799), 20),
             RecurringSpec("netflix", "credit", -rs(649), 12),
@@ -320,7 +331,7 @@ PROFILES: dict[str, ProfileDefinition] = {
             VariableSpendSpec("friend_transfer", FRIENDS, "savings", rs(2000), 3),
         ),
         bills=(
-            BillSpec("Rent", "savings", rs(22000), 4),
+            BillSpec("Rent", "savings", rs(26000), 4),
             BillSpec("Personal loan EMI", "savings", rs(9500), 7),
             BillSpec("Airtel postpaid", "savings", rs(799), 20),
         ),
@@ -373,10 +384,12 @@ PROFILES: dict[str, ProfileDefinition] = {
                 "freelance_income",
                 ("client_payment", "client_payment_upi"),
                 "savings",
-                rs(110000),
+                rs(95000),
                 3,
                 is_credit=True,
             ),
+            VariableSpendSpec("family_transfer", ("parents_c",), "savings", rs(15000), 1),
+            VariableSpendSpec("investment_other", ("mf_lumpsum",), "savings", rs(40000), 1),
             VariableSpendSpec("food_delivery", FOOD, "credit", rs(9000), 14, 2.5),
             VariableSpendSpec("groceries", ("blinkit", "instamart"), "credit", rs(5000), 7),
             VariableSpendSpec("transport", ("uber", "ola"), "savings", rs(3500), 9),
@@ -393,7 +406,7 @@ PROFILES: dict[str, ProfileDefinition] = {
         # Only what they told us: a rough investments figure, and no health cover.
         members=(MemberSpec("Chirag", "self", 2000, earns=True),),
         facts=(
-            ("investments_estimate_paise", rs(200000)),
+            ("investments_estimate_paise", rs(600000)),
             ("has_health_insurance", False),
         ),
     ),
@@ -403,8 +416,8 @@ PROFILES: dict[str, ProfileDefinition] = {
         story=(
             "An internship stipend and help from family until four months ago, then a first "
             "salary. Rent started with the job. A first credit card two months ago, and most "
-            "spending moved onto it. Food delivery is growing every month. No budget, no "
-            "emergency fund, no investments yet."
+            "spending moved onto it. Food delivery is growing every month. Sends money home. "
+            "No budget, a couple of months of essentials in the bank, no investments beyond EPF."
         ),
         accounts=(
             AccountSpec(
@@ -433,14 +446,15 @@ PROFILES: dict[str, ProfileDefinition] = {
             RecurringSpec(
                 "internship_stipend",
                 "savings",
-                rs(15000),
+                rs(18000),
                 2,
                 active_from_months_ago=7,
                 active_until_months_ago=4,
             ),
-            RecurringSpec("family_support", "savings", rs(12000), 3, active_until_months_ago=4),
+            RecurringSpec("family_support", "savings", rs(20000), 3, active_until_months_ago=8),
             RecurringSpec("salary_brightpath", "savings", rs(62000), 1, active_from_months_ago=3),
-            RecurringSpec("rent_upi", "savings", -rs(14000), 5, active_from_months_ago=3),
+            RecurringSpec("rent_upi", "savings", -rs(18000), 5, active_from_months_ago=3),
+            RecurringSpec("parents_d", "savings", -rs(10000), 2, active_from_months_ago=3),
             RecurringSpec("laptop_emi", "savings", -rs(4500), 14, active_from_months_ago=3),
             RecurringSpec("spotify", "savings", -rs(119), 16),
             RecurringSpec("netflix", "savings", -rs(199), 12, active_until_months_ago=2),
@@ -493,7 +507,7 @@ PROFILES: dict[str, ProfileDefinition] = {
             VariableSpendSpec("friend_transfer", FRIENDS, "savings", rs(2500), 5),
         ),
         bills=(
-            BillSpec("Rent", "savings", rs(14000), 5),
+            BillSpec("Rent", "savings", rs(18000), 5),
             BillSpec("Laptop EMI", "savings", rs(4500), 14),
         ),
         members=(MemberSpec("Divya", "self", 2003, earns=True),),
@@ -561,6 +575,8 @@ PROFILES: dict[str, ProfileDefinition] = {
         ),
         recurring=(
             RecurringSpec("salary_northstar", "hdfc", rs(250000), 1),
+            RecurringSpec("parents_e", "hdfc", -rs(20000), 2),
+            RecurringSpec("ppf_deposit", "hdfc", -rs(12500), 6),
             RecurringSpec("rent", "hdfc", -rs(50000), 5),
             RecurringSpec("sip", "hdfc", -rs(30000), 10),
             RecurringSpec("term_insurance", "hdfc", -rs(5000), 15),
@@ -634,6 +650,7 @@ PROFILES: dict[str, ProfileDefinition] = {
                 "Public Provident Fund",
                 "bank_statement",
                 rs(600000),
+                rs(12500),
                 annual_return=0.071,
             ),
             HoldingSpec(

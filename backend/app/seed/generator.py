@@ -37,6 +37,7 @@ GST_ON_CHARGES = 0.18
 MINIMUM_DUE_SHARE = 0.05
 MINIMUM_DUE_FLOOR_PAISE = 20_000
 DAYS_TO_PAY = 20
+BALANCE_FLOOR_PAISE = 500_000  # ₹5,000: no sample account ever dips below this
 
 
 @dataclass(frozen=True)
@@ -340,6 +341,21 @@ def generate_seed(
     for draft in drafts:
         if is_card(draft.account_key):
             balances[draft.account_key] -= draft.amount_paise  # spending raises what's owed
+    # A bank balance is the result of its history. The profile's balance is today's figure,
+    # but if the person's money flows would ever take the account below a small floor in the
+    # past, start it higher by just enough, so every month-end balance is one a real account
+    # could have had. Net worth history is worked back from these, so this keeps it honest.
+    for key, spec in specs.items():
+        if spec.kind == AccountKind.CREDIT_CARD:
+            continue
+        flows = sorted((d for d in drafts if d.account_key == key), key=lambda d: d.occurred_at)
+        running = balances[key] - sum(d.amount_paise for d in flows)  # the opening balance
+        lowest = running
+        for draft in flows:
+            running += draft.amount_paise
+            lowest = min(lowest, running)
+        if lowest < BALANCE_FLOOR_PAISE:
+            balances[key] += BALANCE_FLOOR_PAISE - lowest
     accounts = tuple(
         GeneratedAccount(
             id=account_ids[key],
