@@ -10,7 +10,7 @@ from typing import Literal
 from app.domain.enums import AccountKind, BillFrequency
 from app.domain.money import rupees_to_paise
 
-OLDEST_MONTH = 5
+OLDEST_MONTH = 11  # twelve months of history
 
 
 @dataclass(frozen=True)
@@ -90,6 +90,58 @@ class GoalSpec:
 
 
 @dataclass(frozen=True)
+class MemberSpec:
+    name: str
+    relation: str  # MemberRelation
+    birth_year: int
+    is_dependent: bool = False
+    earns: bool = False
+
+
+@dataclass(frozen=True)
+class HoldingSpec:
+    """A holding valued at each month end: last month's value grown by the month's return,
+    plus that month's contribution (which matches the SIP or transfer in the transactions)."""
+
+    asset_class: str  # AssetClass
+    name: str
+    source: str  # cas_cams, cas_nsdl, broker_statement, epf_passbook, bank_statement
+    start_value_paise: int  # twelve months ago
+    monthly_contribution_paise: int = 0
+    annual_return: float = 0.0
+    monthly_volatility: float = 0.0
+    identifier: str | None = None
+    contributes_from_months_ago: int = OLDEST_MONTH
+    goal_index: int | None = None  # links to profile.goals[goal_index]
+
+
+@dataclass(frozen=True)
+class LoanSpec:
+    kind: str  # LoanKind
+    lender: str
+    principal_paise: int
+    annual_rate: float
+    tenure_months: int
+    started_months_ago: int
+    source: str = "loan_statement"
+
+
+@dataclass(frozen=True)
+class PolicySpec:
+    kind: str  # PolicyKind
+    insurer: str
+    cover_paise: int
+    premium_paise: int | None
+    premium_frequency: str | None
+    insured: tuple[str, ...]  # member names
+    source: str = "policy_document"
+    employer_provided: bool = False
+    nominee_set: bool | None = True
+    started_years_ago: int = 1
+    term_years: int | None = None
+
+
+@dataclass(frozen=True)
 class ProfileDefinition:
     code: str
     name: str
@@ -100,6 +152,13 @@ class ProfileDefinition:
     bills: tuple[BillSpec, ...]
     one_offs: tuple[OneOffSpec, ...] = ()
     goals: tuple[GoalSpec, ...] = ()
+    # The whole picture (Phase D). Each person has different coverage on purpose, so every
+    # layer of the app gets exercised: some have no investment data, some only told us.
+    members: tuple[MemberSpec, ...] = ()
+    holdings: tuple[HoldingSpec, ...] = ()
+    loans: tuple[LoanSpec, ...] = ()
+    policies: tuple[PolicySpec, ...] = ()
+    facts: tuple[tuple[str, object], ...] = ()
 
 
 def rs(value: int | str) -> int:
@@ -163,12 +222,57 @@ PROFILES: dict[str, ProfileDefinition] = {
             BillSpec("Term insurance", "savings", rs(2500), 15),
             BillSpec("Netflix", "credit", rs(649), 12),
         ),
+        members=(MemberSpec("Arjun", "self", 1998, earns=True),),
+        holdings=(
+            HoldingSpec(
+                "equity_mutual_fund",
+                "Nifty 50 Index Fund - Direct Growth",
+                "cas_cams",
+                rs(420000),
+                rs(15000),
+                annual_return=0.12,
+                monthly_volatility=0.03,
+                identifier="FOLIO 9123456/71",
+            ),
+            HoldingSpec(
+                "epf",
+                "Employees' Provident Fund",
+                "epf_passbook",
+                rs(260000),
+                rs(11600),
+                annual_return=0.0825,
+                identifier="UAN XXXXXXXX4410",
+            ),
+        ),
+        policies=(
+            PolicySpec(
+                "term_life",
+                "Term insurer",
+                rs(10000000),
+                rs(2500),
+                "monthly",
+                ("Arjun",),
+                started_years_ago=2,
+                term_years=35,
+            ),
+            PolicySpec(
+                "health",
+                "Employer group cover",
+                rs(500000),
+                None,
+                None,
+                ("Arjun",),
+                source="employer",
+                employer_provided=True,
+                nominee_set=None,
+            ),
+        ),
     ),
     "B": ProfileDefinition(
         code="B",
         name="Salaried 29, carrying a credit card balance",
         story=(
-            "Has carried a card balance of about ₹1 lakh for months and pays a fixed ₹15,000 "
+            "Has carried a card balance of about ₹1 lakh for months and pays a fixed ₹12,500 "
             "each cycle, more than the minimum. But roughly a quarter of it goes on interest and "
             "GST, and new spending on the card keeps the balance from shrinking. A phone bought "
             "on the card three months ago added to it."
@@ -193,7 +297,7 @@ PROFILES: dict[str, ProfileDefinition] = {
                 credit_limit_paise=rs(150000),
                 statement_day=12,
                 pays="fixed",
-                fixed_payment_paise=rs(15000),
+                fixed_payment_paise=rs(12500),
                 paid_from="savings",
             ),
         ),
@@ -221,6 +325,12 @@ PROFILES: dict[str, ProfileDefinition] = {
             BillSpec("Airtel postpaid", "savings", rs(799), 20),
         ),
         one_offs=(OneOffSpec("electronics", "credit", -rs(32000), 3, 17),),
+        # No investment statements and no policy documents: those layers are unknown.
+        members=(MemberSpec("Bhavna", "self", 1997, earns=True),),
+        loans=(
+            # ₹2.72 lakh at 15.5% over 3 years: an EMI of ₹9,500, as in the bank statement.
+            LoanSpec("personal", "Personal loan lender", rs(272000), 0.155, 36, 14),
+        ),
     ),
     "C": ProfileDefinition(
         code="C",
@@ -280,6 +390,12 @@ PROFILES: dict[str, ProfileDefinition] = {
             BillSpec("Notion", "credit", rs(800), 7),
         ),
         one_offs=(OneOffSpec("electronics", "credit", -rs(58000), 3, 14),),
+        # Only what they told us: a rough investments figure, and no health cover.
+        members=(MemberSpec("Chirag", "self", 2000, earns=True),),
+        facts=(
+            ("investments_estimate_paise", rs(200000)),
+            ("has_health_insurance", False),
+        ),
     ),
     "D": ProfileDefinition(
         code="D",
@@ -314,7 +430,14 @@ PROFILES: dict[str, ProfileDefinition] = {
             ),
         ),
         recurring=(
-            RecurringSpec("internship_stipend", "savings", rs(15000), 2, active_until_months_ago=4),
+            RecurringSpec(
+                "internship_stipend",
+                "savings",
+                rs(15000),
+                2,
+                active_from_months_ago=7,
+                active_until_months_ago=4,
+            ),
             RecurringSpec("family_support", "savings", rs(12000), 3, active_until_months_ago=4),
             RecurringSpec("salary_brightpath", "savings", rs(62000), 1, active_from_months_ago=3),
             RecurringSpec("rent_upi", "savings", -rs(14000), 5, active_from_months_ago=3),
@@ -329,10 +452,11 @@ PROFILES: dict[str, ProfileDefinition] = {
                 "food_delivery",
                 FOOD,
                 "savings",
-                rs(4000),
+                rs(2500),
                 9,
                 3.2,
-                growth_per_month=0.18,
+                # Twelve months of compounding: ~₹2,500 as a student to ~₹7,000 by month 2.
+                growth_per_month=0.12,
                 active_until_months_ago=2,
             ),
             VariableSpendSpec(
@@ -371,6 +495,33 @@ PROFILES: dict[str, ProfileDefinition] = {
         bills=(
             BillSpec("Rent", "savings", rs(14000), 5),
             BillSpec("Laptop EMI", "savings", rs(4500), 14),
+        ),
+        members=(MemberSpec("Divya", "self", 2003, earns=True),),
+        holdings=(
+            HoldingSpec(
+                "epf",
+                "Employees' Provident Fund",
+                "epf_passbook",
+                0,
+                rs(7400),
+                annual_return=0.0825,
+                contributes_from_months_ago=3,
+                identifier="UAN XXXXXXXX7731",
+            ),
+        ),
+        loans=(LoanSpec("consumer_durable", "Laptop no-cost EMI", rs(54000), 0.0, 12, 3),),
+        policies=(
+            PolicySpec(
+                "health",
+                "Employer group cover",
+                rs(300000),
+                None,
+                None,
+                ("Divya",),
+                source="employer",
+                employer_provided=True,
+                nominee_set=None,
+            ),
         ),
     ),
     "E": ProfileDefinition(
@@ -438,7 +589,131 @@ PROFILES: dict[str, ProfileDefinition] = {
             BillSpec("Term insurance", "hdfc", rs(5000), 15),
             BillSpec("Health insurance", "kotak", rs(2100), 18),
         ),
-        one_offs=(OneOffSpec("makemytrip", "amex", -rs(145000), 3, 9),),
+        one_offs=(
+            OneOffSpec("makemytrip", "amex", -rs(145000), 3, 9),
+            OneOffSpec("lic_premium", "hdfc", -rs(48000), 7, 14),
+        ),
         goals=(GoalSpec("Europe trip", rs(300000), 10, 4),),
+        members=(
+            MemberSpec("Esha", "self", 1993, earns=True),
+            MemberSpec("Karan", "spouse", 1992, is_dependent=True),
+            MemberSpec("Mira", "child", 2023, is_dependent=True),
+            MemberSpec("Lata", "parent", 1962, is_dependent=True),
+        ),
+        holdings=(
+            HoldingSpec(
+                "equity_mutual_fund",
+                "Flexi Cap Fund - Direct Growth",
+                "cas_cams",
+                rs(1400000),
+                rs(30000),
+                annual_return=0.13,
+                monthly_volatility=0.045,
+                identifier="FOLIO 4471209/18",
+            ),
+            HoldingSpec(
+                "debt_mutual_fund",
+                "Short Duration Debt Fund - Direct Growth",
+                "cas_cams",
+                rs(300000),
+                annual_return=0.07,
+                monthly_volatility=0.004,
+                identifier="FOLIO 4471209/22",
+            ),
+            HoldingSpec(
+                "stock",
+                "Listed shares (12 companies)",
+                "cas_nsdl",
+                rs(400000),
+                annual_return=0.11,
+                monthly_volatility=0.06,
+                identifier="DP IN30XXXX5521",
+            ),
+            HoldingSpec(
+                "ppf",
+                "Public Provident Fund",
+                "bank_statement",
+                rs(600000),
+                annual_return=0.071,
+            ),
+            HoldingSpec(
+                "epf",
+                "Employees' Provident Fund",
+                "epf_passbook",
+                rs(900000),
+                rs(21600),
+                annual_return=0.0825,
+                identifier="UAN XXXXXXXX2208",
+            ),
+            HoldingSpec(
+                "fixed_deposit",
+                "Fixed deposit",
+                "bank_statement",
+                rs(300000),
+                annual_return=0.071,
+            ),
+            HoldingSpec(
+                "gold",
+                "Sovereign gold bonds",
+                "cas_nsdl",
+                rs(150000),
+                annual_return=0.09,
+                monthly_volatility=0.03,
+            ),
+            HoldingSpec(
+                "recurring_deposit",
+                "Recurring deposit (Europe trip)",
+                "bank_statement",
+                0,
+                rs(25000),
+                annual_return=0.068,
+                contributes_from_months_ago=4,
+                goal_index=0,
+            ),
+        ),
+        policies=(
+            PolicySpec(
+                "term_life",
+                "Term insurer",
+                rs(20000000),
+                rs(5000),
+                "monthly",
+                ("Esha",),
+                started_years_ago=4,
+                term_years=30,
+            ),
+            PolicySpec(
+                "health",
+                "Health insurer (family floater)",
+                rs(1000000),
+                rs(2100),
+                "monthly",
+                ("Esha", "Karan", "Mira"),
+                started_years_ago=3,
+            ),
+            PolicySpec(
+                "health",
+                "Employer group cover",
+                rs(500000),
+                None,
+                None,
+                ("Esha", "Karan"),
+                source="employer",
+                employer_provided=True,
+                nominee_set=None,
+            ),
+            # Bought by her parents years ago: insurance and investment mixed, and costly.
+            PolicySpec(
+                "endowment",
+                "Endowment policy",
+                rs(500000),
+                rs(48000),
+                "yearly",
+                ("Esha",),
+                nominee_set=False,
+                started_years_ago=9,
+                term_years=20,
+            ),
+        ),
     ),
 }

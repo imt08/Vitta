@@ -12,7 +12,7 @@ def test_seed_generation_is_deterministic() -> None:
     second = generate_seed(user_id, "A", seed="stable", as_of=date(2026, 9, 15))
 
     assert first == second
-    assert 200 <= len(first.transactions) <= 600
+    assert 400 <= len(first.transactions) <= 1200  # twelve months
     assert all("Transaction " not in row.description_raw for row in first.transactions)
     assert all(row.category for row in first.transactions)
 

@@ -47,5 +47,6 @@
   {"key": "friend_transfer_2", "merchant": "Friend transfer", "category": "friend_transfer", "bank_channel": "upi", "upi_name": "SNEHA IYER", "vpa": "sneha.iyer@oksbi", "note": "trip share"},
   {"key": "school_fees", "merchant": "School fees", "category": "education", "bank_channel": "neft", "payee": "DPS EAST BANGALORE", "note": "FEES"},
   {"key": "electronics", "merchant": "Croma", "category": "electronics", "bank_channel": "upi", "upi_name": "INFINITI RETAIL", "vpa": "croma@hdfcbank", "card_descriptor": "CROMA INFINITI RETAIL BANGALORE IN"},
-  {"key": "europe_trip_rd", "merchant": "Europe trip RD", "category": "savings_transfer", "bank_channel": "imps", "payee": "SELF HDFC RD XX7781", "note": "EUROPE TRIP"}
+  {"key": "europe_trip_rd", "merchant": "Europe trip RD", "category": "savings_transfer", "bank_channel": "imps", "payee": "SELF HDFC RD XX7781", "note": "EUROPE TRIP"},
+  {"key": "lic_premium", "merchant": "Endowment policy premium", "category": "insurance", "bank_channel": "nach", "payee": "LIFE INSURANCE PREMIUM ENDOWMENT"}
 ]

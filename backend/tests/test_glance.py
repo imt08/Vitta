@@ -86,7 +86,7 @@ async def test_month_end_surplus_is_shown_as_left_over_not_as_spend_today(sessio
     [
         ("A", "dormant_subscription", "cancel"),
         ("B", "card_interest", "credit card"),
-        ("D", "category_mom_spike", "food delivery"),
+        ("D", "category_mom_spike", "go up"),  # food delivery or shopping, both D's story
     ],
 )
 async def test_each_persona_gets_its_own_insight(
