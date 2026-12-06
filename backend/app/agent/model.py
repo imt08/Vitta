@@ -54,6 +54,20 @@ CHART_RULES = (
     "only adjust a plan, or when no candidate matches the question. Never more than one."
 )
 
+DAY_SUMMARY_RULES = (
+    "You write Vitta's end-of-day note to the user, from the facts given. Speak to them as "
+    '"you". Two or three short sentences, plain text. Open with what they spent and how it '
+    "compares with a usual day; regular payments (rent, bills, subscriptions) are separate, so "
+    "mention them in a short clause, not as part of the comparison. Then, if the facts include "
+    "one, mention the single most useful "
+    "thing: a budget area getting close, something due soon, or money that went into savings. "
+    "If there's nothing like that, stop after the comparison. Facts that aren't given didn't "
+    "happen; don't mention them. No filler or toasts (never \"here's to...\"), no advice, no "
+    "question, no quotation marks, and don't repeat these instructions.\n\n"
+    "Example (made-up facts): Today you spent ₹1,840 across 4 payments, a little more than "
+    "usual, mostly on food delivery. Your card bill of ₹9,467 is due tomorrow."
+)
+
 MONEY_RULES = (
     "Money rules (strict): every amount in the data is already in rupees, in fields ending "
     '"_inr" or inside text. Quote amounts exactly as written there. Never convert, rescale, '
@@ -96,6 +110,8 @@ class AgentModel(Protocol):
         cold_start: bool,
         on_delta: DeltaSink | None = None,
     ) -> ModelResult[str]: ...
+
+    async def summarize_day(self, facts: dict[str, object]) -> ModelResult[str | None]: ...
 
     async def choose_chart(
         self,
@@ -306,6 +322,17 @@ class OpenAIAgentModel:
         if not text:
             raise RuntimeError("The model returned an empty response")
         return ModelResult(text, _usage(response))
+
+    async def summarize_day(self, facts: dict[str, object]) -> ModelResult[str | None]:
+        # The main reply model: it's one short call per person per day, and the small
+        # reasoning model wrote stilted, first-person prose here.
+        response = await self.client.responses.create(
+            model=self.heavy_model,
+            instructions=f"{DAY_SUMMARY_RULES}\n\n{MONEY_RULES}",
+            input=f"Facts: {_for_model(facts, 4000)}",
+        )
+        text = response.output_text.strip()
+        return ModelResult(text or None, _usage(response))
 
     async def choose_chart(
         self,
@@ -902,6 +929,11 @@ class LocalAgentModel:
             "I can help you review spending, check whether a purchase fits, or think through a "
             "financial commitment. What would be most useful?"
         )
+
+    async def summarize_day(self, facts: dict[str, object]) -> ModelResult[str | None]:
+        """No model here: the caller falls back to its own plain template."""
+        del facts
+        return ModelResult(None)
 
     async def choose_chart(
         self,

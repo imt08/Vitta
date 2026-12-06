@@ -171,6 +171,26 @@ class CardStatement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     due_date: Mapped[date] = mapped_column(Date, nullable=False)
 
 
+class DailySummary(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """One end-of-day note per user per day, kept so it's written once, not on every visit.
+
+    `facts_key` is a fingerprint of the facts it was written from: when new transactions change
+    them, the note is written again.
+    """
+
+    __tablename__ = "daily_summaries"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="uq_daily_summary_day"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(20), nullable=False)  # "model" or "template"
+    facts: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    facts_key: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
 class BudgetLine(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     """One envelope of the user's monthly budget (app/tools/budget.py lists the envelopes)."""
 

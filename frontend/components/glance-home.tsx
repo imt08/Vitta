@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 
-import { getGlance, Glance } from "@/lib/api";
+import { DaySummary, getGlance, getSummary, Glance } from "@/lib/api";
 import { dueLabel, greeting, rupees } from "@/lib/format";
 
 type Loaded = { glance: Glance } | { error: string } | null;
@@ -173,6 +173,18 @@ function Goals({ glance }: { glance: Glance }) {
 
 export function GlanceHome() {
   const [loaded, setLoaded] = useState<Loaded>(null);
+  // Loaded on its own: the note may need a model call, and the glance must not wait for it.
+  const [summary, setSummary] = useState<DaySummary | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSummary()
+      .then((value) => !cancelled && setSummary(value))
+      .catch(() => undefined); // a missing note is fine; the glance stands on its own
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -204,6 +216,16 @@ export function GlanceHome() {
         <p className="eyebrow">{greeting()}</p>
         <h1>Here&apos;s where you stand.</h1>
       </section>
+
+      {summary ? (
+        <Card
+          ask={summary.label === "Today" ? "How did today go?" : "How did yesterday go?"}
+          className="glance-summary"
+          label={summary.label}
+        >
+          <p className="glance-summary-text">{summary.text}</p>
+        </Card>
+      ) : null}
 
       {loaded === null ? (
         <div className="glance-grid" aria-busy="true">

@@ -1336,3 +1336,18 @@ a {
   border-color: #b9cbbf;
   background: #eef4ef;
 }
+
+/* End-of-day note */
+.glance-card.glance-summary {
+  margin-bottom: 12px;
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+
+.glance-summary-text {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  line-height: 1.5;
+}

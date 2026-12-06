@@ -267,3 +267,15 @@ export type Glance = {
 export function getGlance(): Promise<Glance> {
   return request<Glance>("/glance");
 }
+
+// GET /v1/summary: today's note after 6pm India time, yesterday's before.
+export type DaySummary = {
+  day: string;
+  label: "Today" | "Yesterday";
+  text: string;
+  source: "model" | "template";
+};
+
+export function getSummary(): Promise<DaySummary> {
+  return request<DaySummary>("/summary");
+}

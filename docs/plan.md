@@ -191,7 +191,7 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] The agent explains the next step in plain words.
 
 #### Step C6 — Daily summary
-- [ ] A short end-of-day summary, computed from the day's data and worded by the model. It appears on the glance in the evening. Delivering it as a notification waits for the mobile app.
+- [x] A short end-of-day summary, computed from the day's data and worded by the model. It appears on the glance in the evening. Delivering it as a notification waits for the mobile app.
 
 #### Step C7 — Mobile-ready web app
 - [ ] PWA manifest, icons, installable, and a phone-first layout check of every screen.
@@ -372,3 +372,13 @@ One line per finished step: what was done, and what's open.
     - A strict one-month starter buffer put B's card behind a ₹5,000 gap; the buffer is now capped at ₹30,000.
   - **Results:** quality profile 2/2 (*"First, build your emergency fund… keep it somewhere easy to reach like a savings account or liquid fund"*). 243 tests, local evals 45/45.
   - **Next:** C6, the daily summary.
+- **2026-12-06** — Step C6 done.
+  - **What it is:** an end-of-day note at the top of the glance: today's after 6pm, yesterday's in the morning.
+  - **How it's made:** facts computed in code, worded by the main reply model and grounding-checked. If the check fails, a template is used.
+  - **Storage:** stored per day and rewritten only when the facts change.
+  - **Fixes from real runs:**
+    - The small model wrote in the first person and in filler ("here's to…"), and echoed the prompt; switched to the main model, rewrote the instructions and added an example.
+    - Bills mixed into the comparison made it read as contradictory; regular payments are now listed separately.
+    - On quiet days the usual-day figure was read as the amount spent, which grounding can't catch; quiet days now use the template.
+  - **Totals:** 247 tests, local evals 45/45.
+  - **Next:** C7, the phone-ready web app.

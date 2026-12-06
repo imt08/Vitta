@@ -104,6 +104,27 @@ The same turn as `POST .../turn`, with the same body and `Idempotency-Key`, sent
 - **A disconnect doesn't stop the turn.** The turn runs in its own task and database session, so if the client goes away it still finishes and is saved. A replay by key returns `done` straight away.
 - **Charts:** assistant messages may carry `metadata.chart` `{chart_id, kind: bars|flow|comparison, title, unit: inr|multiplier, series, rows: [{label, values, role, highlight}], caption}`. Amounts are paise.
 
+#### `GET /summary` *(Phase C, Step C6)*
+The end-of-day note: `{day, label: Today|Yesterday, text, source: model|template}`.
+
+Code: [daily_summary.py](../../backend/app/services/daily_summary.py).
+
+- **When:** after 6pm India time it covers today; before that, yesterday.
+- **Facts are computed in code:**
+  - day-to-day spending against a usual day (the last 90 days);
+  - regular payments (rent, bills, subscriptions), listed separately;
+  - top categories and the biggest single spend;
+  - money saved and money received;
+  - a budget warning, if any;
+  - anything due in the next two days.
+- **Wording:** the main reply model writes it, and gets only the facts that happened; zeros and empties are left out. On a quiet day the usual-day figure is left out too, because it got read as the amount spent.
+- **Checks and fallbacks:**
+  - Any amount in the wording that isn't in the facts means the plain template is used instead.
+  - Quiet days always use the template.
+  - A model error also falls back to the template, never an error response.
+- **Storage:** kept per user per day (`daily_summaries`, migration `b4c5d6e7f8a9`) and rewritten only when the facts change.
+- **Loading:** separate from `/glance`, so the home screen never waits on the model.
+
 #### `GET /glance` *(Phase C, Step C2)*
 The home screen's numbers, all computed in code from the same tools the agent uses. There is no model call ([glance.py](../../backend/app/services/glance.py)).
 
