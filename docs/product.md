@@ -1,6 +1,6 @@
 # Product North Star
 
-*Last updated: 2026-11-29 (product reframed: see "What this is" and "Product shape")*
+*Last updated: 2026-12-07 (vision and shape revised: see "Vision and shape (2026-12-07)", which supersedes earlier sections where they disagree)*
 
 This document is the source of truth for what this project is, who it's for, and why decisions get made the way they do. Update it when the answers change — don't leave stale framing here.
 
@@ -13,6 +13,110 @@ This document is the source of truth for what this project is, who it's for, and
 **The wedge is people who've recently started earning,** for whom the first salary, first credit card and first goals arrive with no one showing them what to do. We start there because the need is sharpest and habits aren't set yet. It's an entry point, not a ceiling: the product must work for anyone, not only new earners.
 
 This is a real product attempt — not a portfolio exercise, not a demo. The goal is to build something useful that real people would use, with the option to keep building it, open-source it, or grow it further. Portfolio and interview value are byproducts of having built something real.
+
+---
+
+## Vision and shape (2026-12-07)
+
+*This section is the current direction. Where an older section below disagrees (notably
+"chat-native, never a dashboard"), this one wins.*
+
+**Vision:** a **family office for people and families starting out.** Wealth platforms give
+HNIs and family offices one place that sees their whole financial picture and advises on it.
+Vitta does that for people in their first years of earning and for young families: it covers
+every aspect of their finances and guides them towards better ones.
+
+**The AI is a companion, and a major component.** Its strength comes from well-structured
+data and metrics computed in code: with the whole financial picture in context, it can do
+serious calculations (prepay the loan or raise the SIP? is the life cover enough?) and give
+grounded advice. Code computes; the model reasons, explains and advises.
+
+### The areas Vitta covers
+
+1. **Cash flow:** income, spending, budget, daily and weekly allowance.
+2. **Safety net:** emergency fund.
+3. **Protection:** term life, health (own, employer, floater, parents, top-ups), personal
+   accident and critical illness, vehicle and home, and mixed insurance-investment policies
+   (endowment, money-back, ULIPs). Vitta checks cover against need, gaps (dependents without
+   term cover, employer-only health cover), cost, renewals and nominees.
+4. **Debt:** cards, loans and EMIs: cost, ratios, payoff.
+5. **Investments and holdings:** mutual funds, stocks, FDs and RDs, EPF, PPF, NPS, gold.
+6. **Goals:** linked to the money set aside for them.
+7. **Net worth:** assets minus liabilities, month by month.
+8. **Tax:** deductions and regime, as general rules.
+9. **Retirement and FIRE.**
+10. **Family:** members, joint accounts, dependents, shared costs.
+
+### Surfaces
+
+One responsive web app for **computer and phone** (not phone-only):
+
+- **Home:** an analytical dashboard with figures and charts, not paragraphs. It covers today,
+  this week and this month against budget, money, budget by category, what's coming up, big
+  expenses made and planned, recent transactions, savings and goals, and one insight or next
+  step.
+- **Analysis:** months and years: income against spending against savings, categories over
+  time, fixed against flexible, merchants and recurring payments, patterns, credit card,
+  goals, and net worth.
+- **Transactions:** a clear list with search and filters, the original source of each
+  transaction, and add, edit and exclude.
+- **Plan:** budget, savings target, goals, protection, and where savings go next, all editable
+  directly.
+- **Chat:** reachable from every page (a side panel on a computer, a tab on a phone), with the
+  whole profile in context.
+
+**Rhythm:**
+- **Daily:** the Home dashboard.
+- **Weekly:** the week's allowance and a weekly chart on Home.
+- **Monthly:** the main review unit (salary, rent, EMIs and budgets are all monthly), shown on
+  the Analysis page.
+
+### Layered data: every source optional
+
+The app must be useful with whatever data the person has, and get better as more arrives:
+
+| Layer | Source | Unlocks |
+|---|---|---|
+| 0. Told to us | Onboarding or chat: income, rent, dependents, rough savings | A starter plan: budget, emergency-fund target, insurance need |
+| 1. Bank transactions | Bank statements, SMS | Cash flow, budget, safe to spend, spending analysis |
+| 2. Cards and loans | Card and loan statements | Dues, interest, debt ratios |
+| 3. Investments | CAS (CAMS/KFintech, NSDL/CDSL), broker statements, EPF | Holdings, asset mix, net worth, goal funding |
+| 4. Insurance | Policy documents, insurance repository | Cover against need, gaps, renewals |
+| 5. Household | Members, joint accounts | The family view |
+
+Account Aggregator could feed several layers later. It needs RBI-regulated FIU status, so the
+design never depends on it.
+
+**Rules:**
+1. **Unknown is never zero.** Missing investment data is not "₹0 invested". Every metric
+   carries its basis: `data`, `user_stated`, `estimated` or `unknown`.
+2. **Partial answers say what they cover:** "Net worth ₹2.1L (bank accounts only)".
+3. **Empty states invite, they don't break:** they show what the widget would tell you and
+   the one action that unlocks it, or a clearly labelled self-reported estimate.
+4. **Stale is a kind of missing:** old data is labelled with its date, not shown as today's.
+5. **The AI gets a data coverage map** (what's known, from where, how fresh, what's
+   missing), so it never treats a gap as a fact.
+
+### One metrics layer
+
+Named metrics are computed in code and kept as monthly snapshots, for example:
+
+- **Cash flow:** savings rate, fixed-cost ratio.
+- **Safety:** emergency months covered.
+- **Protection:** cover multiple.
+- **Debt:** debt-to-income, EMI-to-income, card utilisation.
+- **Wealth:** net worth, asset mix, goal funding ratio.
+
+The pages and the AI read the same layer, so a number agrees everywhere. The monthly
+snapshots give trends.
+
+### The regulatory line
+
+Vitta guides with categories, order and calculations ("the emergency fund comes before
+investing", "a SIP into a broad index fund", "your term cover is about 4× income against a
+need of roughly 12×"). It never recommends a specific fund, stock, insurer or policy: that is
+regulated investment advice (SEBI) and insurance advice or distribution (IRDAI). Tax guidance
+stays at the level of general rules.
 
 ---
 
@@ -35,6 +139,8 @@ The builder is one of these users. That's deliberate — solo founders building 
 ---
 
 ## Product shape (decided 2026-11-29)
+
+*Superseded in part by "Vision and shape (2026-12-07)": the home is now an analytical dashboard, and the product covers all ten areas. The audience and wedge below still hold.*
 
 **How it talks:** it guides and suggests. When a concept matters (an SIP, credit card interest, why an emergency fund comes first), it explains it briefly at that moment, as part of the advice, and never as a lesson.
 
@@ -121,6 +227,8 @@ Three components, all required:
 **The target:** thoughtful friend who happens to be good with money. Grounded in specific numbers, conversational (not bullet-pointed), low-judgment, offers a next step. *"Looks like you've spent ₹4,200 on Swiggy this month, mostly weekends. Want me to look at whether it's the dinners or the late-night stuff?"* — grounded, warm, specific, optional follow-up.
 
 ### Progressive disclosure: brief by default, depth on pull
+
+*Since 2026-12-07 this governs chat replies, not the Home dashboard, which shows figures and charts by design.*
 
 The third leg of the tonal stance, alongside style and substance. Where substance is *what* the agent says and style is *how* it says it, progressive disclosure is *how much it says at once*.
 

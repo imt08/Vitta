@@ -156,7 +156,102 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] Add a turn list to the frontend inspector drawer. Clicking a turn shows its timeline.
 - **Exit check (end of Phase A):** every eval is green locally against OpenAI, and the Priya S1→S2 demo works without a script.
 
-### Phase C — Product features (current focus, from 2026-11-29)
+### Phase D — The whole financial picture (current focus, from 2026-12-07)
+
+*Why this phase:* the vision is now a family office for people and families starting out
+([product.md, "Vision and shape (2026-12-07)"](product.md#vision-and-shape-2026-12-07)). It
+covers all ten areas of personal finance, with an analytical dashboard on computer and phone,
+and an AI that reasons over the whole picture.
+
+**Ground rules:**
+- **Every data source is optional.** The app is useful with what the person has and grows with
+  each layer: told to us, bank, cards and loans, investments, insurance, household.
+- **Unknown is never zero.** Every metric carries its basis (`data`, `user_stated`,
+  `estimated` or `unknown`) and what it covers.
+- **One metrics layer,** computed in code with monthly snapshots, read by every page and by the
+  AI.
+- **Test at each level.** Transactions only, then plus cards, then everything: each level must
+  make sense on its own.
+- **Carried over from Phase C:** sample data stands in for the pipeline, code computes and the
+  model advises, categories never products, and the web app is responsive and installable.
+
+#### Step D1 — Foundation: data model, coverage, metrics layer
+- [ ] Data model for all areas:
+  - Holdings (asset class, units or value, cost, source, as-of date).
+  - Loans with terms (rate, tenure, outstanding).
+  - Insurance policies (type, insured members, cover, premium, renewal, nominee).
+  - Households with members and dependents.
+  - Facts the user told us (with a `user_stated` basis).
+- [ ] A coverage model per user: each layer's presence, source and freshness.
+- [ ] The metrics layer: named metrics with basis and coverage, plus monthly snapshots.
+  Existing tools (budget, savings, priorities, glance) move onto it, and the "unknown is never
+  zero" fixes go in. For example, "Nothing goes into SIPs" becomes "can't see investments"
+  when that layer is missing.
+- [ ] 12 months of sample data across the areas, with the five people given *different
+  coverage* (some with no investment data, some with no insurance documents) so every level
+  gets exercised.
+- [ ] The agent gets the financial profile and the coverage map in context.
+
+#### Step D2 — App shell and Home dashboard
+- [ ] Responsive shell: a sidebar on a computer, a bottom tab bar on a phone, and chat
+  available on every page (side panel or tab).
+- [ ] Home as an analytical dashboard:
+  - today, this week and this month against budget, with a pace chart;
+  - money (balances, card owed, available limit);
+  - budget by category;
+  - what's coming up;
+  - big expenses made and planned;
+  - recent transactions;
+  - savings and goals;
+  - protection status;
+  - one insight or next step.
+
+  Every widget has an empty state for a missing layer.
+
+#### Step D3 — Transactions page
+- [ ] List grouped by day, with search, filters and a running total.
+- [ ] Each transaction expands to show its original source.
+- [ ] Add (manual entries), edit (category, merchant, note, with "always categorise this
+  merchant as…"), and exclude imported transactions; real delete only for manual ones.
+- [ ] Every page reflects edits immediately.
+
+#### Step D4 — Analysis page
+- [ ] A period selector, and these views:
+  - income against spending against savings, with savings rate;
+  - categories over time, and month-on-month changes;
+  - fixed against flexible;
+  - merchants and recurring payments;
+  - a calendar heatmap and weekday patterns;
+  - credit card;
+  - goals;
+  - net worth.
+- [ ] A month-end review.
+
+#### Step D5 — Plan page
+- [ ] Budget, savings target, goals, protection, and where savings go next, all editable
+  directly (chat stays an alternative way to make the same changes).
+
+#### Step D6 — Investments and net worth
+- [ ] Holdings, asset mix, net worth over time, and investments linked to goals.
+- [ ] The AI can answer questions like "prepay the loan or raise the SIP?" from the whole
+  picture.
+
+#### Step D7 — Protection
+- [ ] Life cover against need, health cover per person (own, employer, parents), gaps, cost
+  per policy (where mixed policies show up as expensive), renewals and nominees.
+
+#### Step D8 — Debt details
+- [ ] Loan terms, the real cost of each loan, debt ratios, payoff plans, and prepay-or-invest.
+
+#### Step D9 — Family
+- [ ] Household members, joint and personal accounts, dependents, shared costs, and the family
+  view.
+
+#### Step D10 — Tax and FIRE
+- [ ] General-rule tax guidance (deductions, regime).
+- [ ] Financial-independence number, savings rate and years to independence.
+
+### Phase C — Product features (done 2026-12-06)
 
 *Why this phase:* the product was reframed ([product.md, "Product shape"](product.md#product-shape-decided-2026-11-29)). Vitta guides and suggests across a person's whole financial life, with recent earners as the wedge. The first screen is a **daily glance**, with the AI chat one tap away. Phase B (Auth0 frontend, hardening, deploy, users) is parked until these features exist.
 
@@ -261,6 +356,7 @@ These are in the steps above but aren't essential to the v0 goal. If one turns i
 
 Append new entries at the top. Format: date, decision, why, and which design doc was affected.
 
+- **2026-12-07** — Vision revised: a family office for people and families starting out. It covers all ten areas of personal finance (insurance as a full area), with an analytical dashboard as the home on computer and phone, five pages (Home, Analysis, Transactions, Plan, Chat), and an AI that reasons over a metrics layer. Data is layered and every source is optional, so unknown is never treated as zero. This supersedes "chat-native, never a dashboard". New Phase D. *Why:* the user's direction after Phase C and a review of what users would check daily, weekly and monthly. *Docs:* [product.md](product.md).
 - **2026-11-29** — New Phase C (product features) ahead of Phase B. Sample data is the *processed* form of bank, card, SMS and UPI-notification data, and the pipeline work waits. The web demo comes first, built to become an Android or iOS app later. The daily glance is the first screen, with chat on top. *Why:* reframed product (product.md, "Product shape"); a review of two open-source SMS trackers showed tracking alone is becoming a commodity, so the value is in the guidance. *Docs:* [product.md](product.md).
 - **2026-11-28** — Auth0 parked after Step 8's backend work; main features first, starting with charts and streaming (pulled forward from v0.5). Charts are built in code from tool results and only chosen by the fast model, mostly "none", never on the opener. *Why:* agent-judged visuals without any chance of a chart disagreeing with the reply. *Docs:* [03](design/03_agent.md), [08](design/08_api.md).
 - **2026-11-28** — Configuration split in two ([config.py](../backend/app/config.py)): `Tuning` (prompt version, embedding and memory settings, timeouts, model profiles) lives in code only; `Settings` (secrets, URLs, `ENV`, `MODEL_PROFILE`) comes from env and is validated strictly: unknown env-file keys stop startup, secrets are `SecretStr`, errors never echo values, production needs real services set. `AGENT_MODEL`/`AGENT_FAST_MODEL` removed in favour of profiles. Evals get `--prompt`. *Why:* a stale `PROMPT_VERSION` in `.env.local` silently ran the old prompt. *Docs:* [10](design/10_infra.md), [models.md](models.md).
@@ -397,3 +493,5 @@ One line per finished step: what was done, and what's open.
     - the installable web app.
   - **Totals:** 247 tests, local evals 45/45.
   - **Next:** to be decided with the user; options are Phase B (sign-in, deploy, friendly users), the data pipeline (§8), or FIRE.
+- **2026-12-07** — Direction set with the user: Phase D, the whole financial picture, with
+  layered data. Product doc and plan updated. Next: D1, the foundation.
