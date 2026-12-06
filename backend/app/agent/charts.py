@@ -55,6 +55,12 @@ class ChartCandidate:
     description: str
 
 
+def _label(category: str) -> str:
+    """Chart rows read like labels: "Food delivery", not "food delivery"."""
+    words = category_label(category)
+    return words[:1].upper() + words[1:]
+
+
 def _window(analysis: dict[str, Any]) -> str:
     return WINDOW_LABELS.get(str(analysis.get("window")), "Recent months")
 
@@ -66,9 +72,7 @@ def _spending_by_category(chart_id: str, analysis: dict[str, Any]) -> ChartCandi
     categories.sort(key=lambda c: c["amount_paise"], reverse=True)
     shown = categories[: MAX_BARS - 1]
     rest = sum(c["amount_paise"] for c in categories[MAX_BARS - 1 :])
-    rows = [
-        ChartRow(label=category_label(c["category"]), values=[c["amount_paise"]]) for c in shown
-    ]
+    rows = [ChartRow(label=_label(c["category"]), values=[c["amount_paise"]]) for c in shown]
     if rest > 0:
         rows.append(ChartRow(label="Everything else", values=[rest]))
     window = _window(analysis)
@@ -94,7 +98,7 @@ def _weekend_spike(chart_id: str, analysis: dict[str, Any]) -> ChartCandidate | 
     )
     if spike is None:
         return None
-    label = category_label(str(spike["category"]))
+    label = _label(str(spike["category"]))
     multiplier = round(float(spike["weekend_multiplier"]), 1)
     return ChartCandidate(
         Chart(
@@ -122,7 +126,7 @@ def _comparison(chart_id: str, comparison: dict[str, Any]) -> ChartCandidate | N
         return None
     biggest_change = sorted(amounts.items(), key=lambda kv: abs(kv[1][0] - kv[1][1]), reverse=True)
     rows = [
-        ChartRow(label=category_label(category), values=values)
+        ChartRow(label=_label(category), values=values)
         for category, values in biggest_change[:MAX_BARS]
     ]
     series = [_window(a), _window(b)]

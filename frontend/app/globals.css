@@ -1351,3 +1351,29 @@ a {
   font-size: 16px;
   line-height: 1.5;
 }
+
+/* Installed on a phone (standalone, edge to edge): keep content clear of the notch, the
+   rounded corners and the home bar. env() is 0 in an ordinary browser tab. */
+.app-header {
+  padding-top: env(safe-area-inset-top);
+  padding-left: max(clamp(20px, 4vw, 56px), env(safe-area-inset-left));
+  padding-right: max(clamp(20px, 4vw, 56px), env(safe-area-inset-right));
+}
+
+.composer-wrap {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 4px);
+}
+
+.glance-shell {
+  padding-top: max(18px, env(safe-area-inset-top));
+  padding-bottom: max(48px, calc(env(safe-area-inset-bottom) + 24px));
+}
+
+/* Tap targets on touch screens: at least 44px, as both iOS and Android guidelines ask. */
+@media (pointer: coarse) {
+  .glance-chat-link,
+  .inspector-button,
+  .composer button {
+    min-height: 44px;
+  }
+}

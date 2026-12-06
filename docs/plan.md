@@ -194,7 +194,7 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] A short end-of-day summary, computed from the day's data and worded by the model. It appears on the glance in the evening. Delivering it as a notification waits for the mobile app.
 
 #### Step C7 — Mobile-ready web app
-- [ ] PWA manifest, icons, installable, and a phone-first layout check of every screen.
+- [x] PWA manifest, icons, installable, and a phone-first layout check of every screen.
 
 *Later:* FIRE (financial-independence number, savings rate, years to independence).
 
@@ -382,3 +382,18 @@ One line per finished step: what was done, and what's open.
     - On quiet days the usual-day figure was read as the amount spent, which grounding can't catch; quiet days now use the template.
   - **Totals:** 247 tests, local evals 45/45.
   - **Next:** C7, the phone-ready web app.
+- **2026-12-06** — Step C7 done, and with it **Phase C**.
+  - **Installable web app:** a manifest, icons including a maskable one, theme colour, a safe-area aware viewport, and 44px tap targets.
+  - **No offline mode,** so stale money figures are never shown.
+  - **Checked at phone width** in headless Chrome: the glance, and a chat turn with its chart.
+  - **Chart labels** are now capitalised.
+  - **Phase C delivered:**
+    - the processed data model and sample people;
+    - the daily glance;
+    - budgets;
+    - savings planning with goal progress;
+    - where to direct savings;
+    - the daily summary;
+    - the installable web app.
+  - **Totals:** 247 tests, local evals 45/45.
+  - **Next:** to be decided with the user; options are Phase B (sign-in, deploy, friendly users), the data pipeline (§8), or FIRE.
