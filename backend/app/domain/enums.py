@@ -84,3 +84,59 @@ class SourceKind(StrEnum):
     CARD_STATEMENT = "card_statement"
     SMS = "sms"
     UPI_NOTIFICATION = "upi_notification"
+
+
+class Basis(StrEnum):
+    """Where a number comes from. Unknown is never zero: a missing layer gives UNKNOWN."""
+
+    DATA = "data"  # computed from documents or transactions
+    USER_STATED = "user_stated"  # the person told us
+    ESTIMATED = "estimated"  # derived with an assumption, said in the metric's note
+    UNKNOWN = "unknown"  # can't be told from what we have
+
+
+class MemberRelation(StrEnum):
+    SELF = "self"
+    SPOUSE = "spouse"
+    CHILD = "child"
+    PARENT = "parent"
+    SIBLING = "sibling"
+    OTHER = "other"
+
+
+class AssetClass(StrEnum):
+    EQUITY_MUTUAL_FUND = "equity_mutual_fund"
+    DEBT_MUTUAL_FUND = "debt_mutual_fund"
+    HYBRID_MUTUAL_FUND = "hybrid_mutual_fund"
+    STOCK = "stock"
+    ETF = "etf"
+    FIXED_DEPOSIT = "fixed_deposit"
+    RECURRING_DEPOSIT = "recurring_deposit"
+    EPF = "epf"
+    PPF = "ppf"
+    NPS = "nps"
+    GOLD = "gold"
+    OTHER = "other"
+
+
+class LoanKind(StrEnum):
+    HOME = "home"
+    CAR = "car"
+    PERSONAL = "personal"
+    EDUCATION = "education"
+    CONSUMER_DURABLE = "consumer_durable"
+    GOLD = "gold"
+    OTHER = "other"
+
+
+class PolicyKind(StrEnum):
+    TERM_LIFE = "term_life"
+    HEALTH = "health"
+    PERSONAL_ACCIDENT = "personal_accident"
+    CRITICAL_ILLNESS = "critical_illness"
+    MOTOR = "motor"
+    HOME = "home"
+    # Insurance and investment mixed in one policy: usually costly as both.
+    ENDOWMENT = "endowment"
+    MONEY_BACK = "money_back"
+    ULIP = "ulip"

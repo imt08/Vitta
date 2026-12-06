@@ -51,6 +51,14 @@ def enum_type(enum_class: type[Any], name: str) -> Enum:
     )
 
 
+class Household(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """A family whose finances are seen together. A single person can be a household of one."""
+
+    __tablename__ = "households"
+
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
 class User(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "users"
 
@@ -65,6 +73,10 @@ class User(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     # The monthly amount the user wants to save (SIPs and transfers into savings count).
     # None until they set one; Vitta then suggests 20% of usual income.
     savings_target_paise: Mapped[int | None] = mapped_column(BigInteger)
+    # The family this person belongs to (Phase D). None until a household is set up.
+    household_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("households.id", ondelete="SET NULL")
+    )
 
 
 class Account(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -411,4 +423,142 @@ class TransactionCategoryCache(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase D: the whole financial picture. Every kind of record carries its source and as-of date,
+# so the coverage map can tell what's known, from where, and how fresh it is.
+
+
+class HouseholdMember(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    __tablename__ = "household_members"
+    __table_args__ = (Index("ix_household_members_household", "household_id"),)
+
+    household_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("households.id", ondelete="CASCADE"), nullable=False
+    )
+    # Set when the member is also a Vitta user (the account holder is always one).
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL")
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    relation: Mapped[str] = mapped_column(String(20), nullable=False)  # MemberRelation
+    birth_year: Mapped[int | None] = mapped_column(Integer)
+    is_dependent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    earns: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class Holding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """Something owned that grows or holds value: a fund, shares, a deposit, EPF, gold."""
+
+    __tablename__ = "holdings"
+    __table_args__ = (Index("ix_holdings_user", "user_id"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    asset_class: Mapped[str] = mapped_column(String(40), nullable=False)  # AssetClass
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    identifier: Mapped[str | None] = mapped_column(String(64))  # ISIN, folio, account number
+    # cas_cams, cas_nsdl, broker_statement, epf_passbook, bank_statement, user_stated
+    source: Mapped[str] = mapped_column(String(40), nullable=False)
+    goal_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("goals.id", ondelete="SET NULL")
+    )
+    opened_on: Mapped[date | None] = mapped_column(Date)
+
+
+class HoldingValue(UUIDPrimaryKeyMixin, Base):
+    """A holding's value on a date (month ends, from each statement), so net worth has a past."""
+
+    __tablename__ = "holding_values"
+    __table_args__ = (UniqueConstraint("holding_id", "as_of", name="uq_holding_value_as_of"),)
+
+    holding_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("holdings.id", ondelete="CASCADE"), nullable=False
+    )
+    as_of: Mapped[date] = mapped_column(Date, nullable=False)
+    value_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    invested_paise: Mapped[int | None] = mapped_column(BigInteger)  # cost, when the source has it
+
+
+class Loan(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    __tablename__ = "loans"
+    __table_args__ = (Index("ix_loans_user", "user_id"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)  # LoanKind
+    lender: Mapped[str] = mapped_column(String(120), nullable=False)
+    principal_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    interest_rate_bps: Mapped[int | None] = mapped_column(Integer)  # 1450 = 14.5% a year
+    tenure_months: Mapped[int | None] = mapped_column(Integer)
+    emi_paise: Mapped[int | None] = mapped_column(BigInteger)
+    start_date: Mapped[date | None] = mapped_column(Date)
+    outstanding_paise: Mapped[int | None] = mapped_column(BigInteger)
+    as_of: Mapped[date] = mapped_column(Date, nullable=False)
+    source: Mapped[str] = mapped_column(String(40), nullable=False)  # loan_statement, user_stated
+
+
+class InsurancePolicy(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    __tablename__ = "insurance_policies"
+    __table_args__ = (Index("ix_insurance_policies_user", "user_id"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)  # PolicyKind
+    insurer: Mapped[str] = mapped_column(String(120), nullable=False)
+    cover_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)  # sum insured/assured
+    premium_paise: Mapped[int | None] = mapped_column(BigInteger)
+    premium_frequency: Mapped[str | None] = mapped_column(String(20))  # monthly .. yearly, single
+    start_date: Mapped[date | None] = mapped_column(Date)
+    renewal_date: Mapped[date | None] = mapped_column(Date)
+    maturity_date: Mapped[date | None] = mapped_column(Date)
+    insured_member_ids: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    employer_provided: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    nominee_set: Mapped[bool | None] = mapped_column(Boolean)  # None: not stated
+    as_of: Mapped[date] = mapped_column(Date, nullable=False)
+    # policy_document, insurance_repository, employer, user_stated
+    source: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class UserFact(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """Something the person told us (layer 0): always basis user_stated, never presented as
+    data. Keys are listed in app/metrics/facts.py."""
+
+    __tablename__ = "user_facts"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_user_fact_key"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    key: Mapped[str] = mapped_column(String(60), nullable=False)
+    value: Mapped[Any] = mapped_column(JSONType, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class MetricSnapshot(UUIDPrimaryKeyMixin, Base):
+    """One metric's value for one month, with its basis, so trends need no recomputation."""
+
+    __tablename__ = "metric_snapshots"
+    __table_args__ = (
+        UniqueConstraint("user_id", "month", "key", name="uq_metric_snapshot"),
+        Index("ix_metric_snapshots_user_key", "user_id", "key", "month"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    month: Mapped[date] = mapped_column(Date, nullable=False)  # first day of the month
+    key: Mapped[str] = mapped_column(String(60), nullable=False)
+    value: Mapped[float | None] = mapped_column(Float)  # paise for money, else the unit's number
+    basis: Mapped[str] = mapped_column(String(20), nullable=False)  # Basis
+    note: Mapped[str | None] = mapped_column(Text)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
     )
