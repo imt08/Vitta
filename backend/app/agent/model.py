@@ -219,6 +219,8 @@ class OpenAIAgentModel:
             "- Savings and goals (how am I doing, am I on track, how much should I save): "
             "get_savings_plan. When the user says how much they want to save each month, "
             "set_savings_target with that amount in rupees; it returns the updated plan.\n"
+            "- Where should savings or extra money go, should I invest, pay off my card or build "
+            "an emergency fund, what should I do next with my money: get_savings_priorities.\n"
             "- Something the user said before that isn't in the context: search_memories.\n\n"
             f"{follow_up}"
             f"Intent: {intent.value}\nMessage: {message}\n"
@@ -673,6 +675,10 @@ class LocalAgentModel:
         calls: list[PlannedToolCall] = []
         if previous_results:
             return ModelResult(ToolPlan(calls=[]))  # Rule-based: one round is all it plans.
+        # "Where should my money go" can be phrased as a goal, a budget or a general question.
+        priorities = ("where should", "should i invest", "emergency fund", "pay off", "next step")
+        if intent != IntentKind.COLD_START and any(t in message.lower() for t in priorities):
+            return ModelResult(ToolPlan(calls=[PlannedToolCall(name="get_savings_priorities")]))
         if intent == IntentKind.COLD_START:
             calls.append(
                 PlannedToolCall(name="analyze_spending", arguments={"window": "last_6_months"})
@@ -833,6 +839,25 @@ class LocalAgentModel:
             return ModelResult(
                 f"You spent {_format_inr(total)} in the selected period.{top_text} "
                 "Want me to break down the pattern behind it?"
+            )
+        if isinstance(first_result, dict) and "next_step" in first_result:
+            steps = first_result.get("steps", [])
+            step = next(
+                (
+                    s
+                    for s in steps
+                    if isinstance(s, dict) and s.get("key") == first_result.get("next_step")
+                ),
+                None,
+            )
+            if step is None:
+                return ModelResult(
+                    "The basics are in place: a cushion, no card debt, cover and regular "
+                    "investing. Want to look at what your goals could use next?"
+                )
+            return ModelResult(
+                f"Next, I'd focus on this: {str(step.get('title')).lower()}. "
+                f"{step.get('summary')} {step.get('why')} Want me to work out a monthly amount?"
             )
         if isinstance(first_result, dict) and "monthly_target_paise" in first_result:
             target = int(first_result.get("monthly_target_paise", 0))

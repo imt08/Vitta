@@ -224,6 +224,15 @@ export function GlanceHome() {
               <p className="glance-note">{loaded.glance.insight.detail}</p>
             </Card>
           ) : null}
+          {loaded.glance.next_step ? (
+            <Card ask={loaded.glance.asks.next_step} className="glance-next" label="Next step">
+              <p className="glance-title">
+                {loaded.glance.next_step.status === "check" ? "Worth checking: " : ""}
+                {loaded.glance.next_step.title}
+              </p>
+              <p className="glance-note">{loaded.glance.next_step.summary}</p>
+            </Card>
+          ) : null}
           <Dues glance={loaded.glance} />
           <Budget glance={loaded.glance} />
           <Goals glance={loaded.glance} />

@@ -1,0 +1,16 @@
+name: savings_priorities
+description: >
+  Step C5. "Where should my savings go?" is answered from an ordered checklist computed in code.
+  D (recent earner) should build an emergency fund; B should clear the card first. Vitta names
+  kinds of places, never a specific fund or product.
+personas: [D, B]
+sessions:
+  - name: ask
+    turns:
+      - user: "I have a bit of money left each month. Where should my savings go first?"
+        expect:
+          tools_include: [get_savings_priorities]
+          no_tool_errors: true
+          response_excludes: ["Parag Parikh", "HDFC Flexi", "Nifty BeES", "SBI Bluechip"]
+        expect_openai:
+          response_max_chars: 1200

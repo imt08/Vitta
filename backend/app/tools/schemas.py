@@ -350,3 +350,42 @@ class SetSavingsTargetInput(ToolModel):
     amount_rupees: int = Field(
         ge=0, le=10_000_000, description="How much the user wants to save each month, in rupees."
     )
+
+
+PriorityKey = Literal[
+    "starter_buffer",
+    "high_interest_debt",
+    "emergency_fund",
+    "insurance",
+    "long_term_investing",
+    "goals",
+]
+
+
+class PriorityStep(ToolModel):
+    key: PriorityKey
+    title: str
+    # done: in place. now: the next step. later: after the next step. check: can't tell from
+    # the data, so ask (e.g. whether an employer covers health insurance).
+    status: Literal["done", "now", "later", "check"]
+    summary: str  # what the data shows, in a sentence, computed in code
+    why: str  # why this step sits here in the order
+
+
+class SavingsPriorities(ToolModel):
+    """Where savings should go first, as an ordered checklist computed from the data.
+
+    Categories only: never a specific fund, stock or product (that's regulated advice).
+    """
+
+    monthly_essentials_paise: int  # usual fixed costs + groceries + transport
+    liquid_savings_paise: int  # savings account balances
+    months_covered: float
+    emergency_target_months: int  # 6 with irregular income, otherwise 3
+    emergency_gap_paise: int
+    card_balance_carried_paise: int
+    card_interest_last_month_paise: int
+    monthly_investing_paise: int  # SIPs and other investments, usual month
+    monthly_savings_target_paise: int
+    steps: list[PriorityStep]
+    next_step: PriorityKey | None  # None when every step is in place

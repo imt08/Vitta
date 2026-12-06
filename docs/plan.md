@@ -187,8 +187,8 @@ The goal of this phase is to make the core demo genuinely good while it's still 
 - [x] Goals created in chat (already built) show up on the glance.
 
 #### Step C5 — Where to direct savings
-- [ ] A priority check computed in code: emergency fund (months of essentials covered), high-interest debt (a revolving card balance), insurance (asked, not inferred), then long-term investing by category. Categories only, never specific funds or stocks (SEBI).
-- [ ] The agent explains the next step in plain words.
+- [x] A priority check computed in code: emergency fund (months of essentials covered), high-interest debt (a revolving card balance), insurance (asked, not inferred), then long-term investing by category. Categories only, never specific funds or stocks (SEBI).
+- [x] The agent explains the next step in plain words.
 
 #### Step C6 — Daily summary
 - [ ] A short end-of-day summary, computed from the day's data and worded by the model. It appears on the glance in the evening. Delivering it as a notification waits for the mobile app.
@@ -358,3 +358,17 @@ One line per finished step: what was done, and what's open.
     - Status codes ("on_track") reached replies; they're now words.
   - **Results:** cheap profile 4/4 and quality profile 1/1 on the savings scenarios. 236 tests, local evals 43/43.
   - **Next:** C5, where to direct savings.
+- **2026-12-06** — Step C5 done.
+  - **Priority ladder in code** (`get_savings_priorities`): starter buffer, card debt, emergency fund (6 months with freelance income), health and term cover (a `check` when it can't be seen), investing, then goals.
+  - **Agent and app:** a next-step card on the glance, and prompt v0.5, which uses categories only and never product names.
+  - **Next steps by person:**
+    - A: check health cover;
+    - B: clear the card (₹1.2 lakh carried);
+    - C: a 6-month emergency fund;
+    - D: a 3-month emergency fund (about ₹49K to go);
+    - E: nothing to do.
+  - **Fixes along the way:**
+    - Freelance income was being looked for in spending data.
+    - A strict one-month starter buffer put B's card behind a ₹5,000 gap; the buffer is now capped at ₹30,000.
+  - **Results:** quality profile 2/2 (*"First, build your emergency fund… keep it somewhere easy to reach like a savings account or liquid fund"*). 243 tests, local evals 45/45.
+  - **Next:** C6, the daily summary.

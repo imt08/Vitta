@@ -27,6 +27,7 @@ from app.tools.finance import (
     recurring_spending,
     spending_by_category,
 )
+from app.tools.priorities import savings_priorities
 from app.tools.savings import SAVINGS_CATEGORIES, goal_progress, monthly_target
 from app.tools.schemas import (
     AnalyzeSpendingInput,
@@ -35,6 +36,7 @@ from app.tools.schemas import (
     DormantSubscription,
     EmptyInput,
     LargeOneTimeSpend,
+    PriorityStep,
     SpendingWindow,
     UpcomingBillsInput,
     WeekdayVsWeekendSpike,
@@ -146,6 +148,8 @@ class Glance(BaseModel):
     goals: list[GoalCard]
     # The month against the budget: the user's own, or Vitta's suggestion until they set one.
     budget: BudgetReport
+    # Where savings should go next (app/tools/priorities.py); None when everything's in place.
+    next_step: PriorityStep | None
     insight: Insight | None
     savings_paise: int
     card_outstanding_paise: int
@@ -417,6 +421,8 @@ async def build_glance(
         for goal in await goal_progress(user_id, session, today)
     ]
     budget = await budget_report(user_id, None, session, as_of=today)
+    priorities = await savings_priorities(user_id, None, session, as_of=today)
+    next_step = next((s for s in priorities.steps if s.key == priorities.next_step), None)
     insight, insight_ask = await _insight(user_id, session, today, last_month, budget)
 
     return Glance(
@@ -432,12 +438,14 @@ async def build_glance(
         dues=dues,
         goals=goals,
         budget=budget,
+        next_step=next_step,
         insight=insight,
         savings_paise=balance.total_savings_paise,
         card_outstanding_paise=balance.total_credit_card_outstanding_paise,
         asks={
             "safe_to_spend": "How much can I safely spend for the rest of this month?",
             "month": "Where has my money gone this month?",
+            "next_step": "Where should my savings go next?",
             "budget": "How am I doing on my budget?"
             if budget.status == "active"
             else "Help me set up a budget.",

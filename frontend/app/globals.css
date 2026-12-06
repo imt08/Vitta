@@ -1331,3 +1331,8 @@ a {
 .goal-behind {
   color: #8a5a12;
 }
+
+.glance-card.glance-next {
+  border-color: #b9cbbf;
+  background: #eef4ef;
+}

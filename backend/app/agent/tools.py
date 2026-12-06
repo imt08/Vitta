@@ -28,6 +28,7 @@ def _summary(result: object) -> dict[str, object]:
             "room_after_goals_paise",
             "total_budget_paise",
             "monthly_target_paise",
+            "emergency_gap_paise",
             "saved_this_month_paise",
         ):
             if key in data:

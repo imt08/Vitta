@@ -15,6 +15,7 @@ from app.tools.finance import (
     simulate_purchase,
     upcoming_bills_report,
 )
+from app.tools.priorities import savings_priorities
 from app.tools.savings import savings_plan, set_savings_target
 from app.tools.schemas import (
     AnalyzeSpendingInput,
@@ -123,6 +124,16 @@ FINANCE_TOOLS = {
             "savings plan.",
             SetSavingsTargetInput,
             set_savings_target,
+        ),
+        ToolDefinition(
+            "get_savings_priorities",
+            "Where the user's savings should go first, as an ordered checklist computed from "
+            "their data: a starter buffer, clearing credit card debt, a 3-month emergency fund "
+            "(6 with irregular income), health and life cover, regular long-term investing, "
+            "then goals. Each step is done, now (the next step), later, or check (can't tell "
+            "from the data, e.g. employer health cover).",
+            EmptyInput,
+            savings_priorities,
         ),
         ToolDefinition(
             "simulate_purchase",

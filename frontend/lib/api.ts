@@ -248,10 +248,20 @@ export type Glance = {
     warnings: string[];
     notes: string[];
   };
+  next_step: {
+    key: string;
+    title: string;
+    status: "done" | "now" | "later" | "check";
+    summary: string;
+    why: string;
+  } | null;
   insight: { kind: string; title: string; detail: string } | null;
   savings_paise: number;
   card_outstanding_paise: number;
-  asks: Record<"safe_to_spend" | "month" | "budget" | "dues" | "goals" | "insight", string>;
+  asks: Record<
+    "safe_to_spend" | "month" | "next_step" | "budget" | "dues" | "goals" | "insight",
+    string
+  >;
 };
 
 export function getGlance(): Promise<Glance> {

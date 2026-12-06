@@ -147,6 +147,23 @@ PeriodComparison:
 
 **Also (Step 4 follow-up):** the agent-facing `get_upcoming_bills` returns `UpcomingBillsReport` (the bills plus a code-computed `total_paise`). Since prompt v0.3 the total is also split at the end of the India month into `due_this_month_paise` and `due_after_this_month_paise`, because the savings room already counts this month's bills and a 30-day total beside it read as a contradiction.
 
+### `get_savings_priorities() → SavingsPriorities` *(Phase C, Step C5)*
+
+Code: [priorities.py](../../backend/app/tools/priorities.py).
+
+**Where savings should go first: an ordered checklist, computed in code.**
+
+1. **Starter buffer:** one month of essentials, or ₹30,000, whichever is smaller.
+2. **No credit card balance carried:** interest is about 45% a year.
+3. **Emergency fund:** 3 months of essentials, or 6 with freelance income.
+4. **Health and term cover:** read from premiums in the data. When a premium is missing, the step is `check`, a question to ask, because employer health cover is invisible in the data.
+5. **Long-term investing:** SIPs and savings at 10% of income or more.
+6. **Goals:** on track.
+
+Essentials means usual fixed costs plus groceries and transport, using the median month. The first unmet step is `now`; if nothing is unmet, the first `check` is next.
+
+The agent names kinds of places (a savings account or liquid fund, a SIP into a broad index fund), never a specific fund, stock or policy. That would be SEBI-regulated advice; prompt v0.5 says so explicitly. The glance shows the next step as its own card.
+
 ### `get_savings_plan() → SavingsPlan` and `set_savings_target(amount_rupees)` *(Phase C, Step C4)*
 
 Code: [savings.py](../../backend/app/tools/savings.py).
