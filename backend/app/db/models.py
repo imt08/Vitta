@@ -135,6 +135,29 @@ class Transaction(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     transaction_metadata: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONType, default=dict, nullable=False
     )
+    # Phase D, Step D3: the person's own changes. `origin` is TransactionOrigin; a manual entry
+    # changes spending but never a balance (balances come from the bank). An excluded
+    # transaction stays on record but is hidden from every figure (app/db/visibility.py).
+    origin: Mapped[str] = mapped_column(
+        String(20), default="imported", server_default="imported", nullable=False
+    )
+    note: Mapped[str | None] = mapped_column(Text)
+    excluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CategoryRule(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """ "Always categorise this merchant as…": the person's rule, applied to every transaction
+    from the merchant, past and future."""
+
+    __tablename__ = "category_rules"
+    __table_args__ = (UniqueConstraint("user_id", "merchant", name="uq_category_rule"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    merchant: Mapped[str] = mapped_column(String(255), nullable=False)
+    category: Mapped[str] = mapped_column(String(80), nullable=False)
 
 
 class TransactionSource(UUIDPrimaryKeyMixin, Base):

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.graph import AgentGraphRunner, AgentState
 from app.agent.streaming import EventSink
 from app.db.base import utc_now
-from app.db.models import AgentTurn, Conversation, Message
+from app.db.models import AgentTurn, Message
 from app.domain.enums import AgentTurnStatus, MessageRole
 from app.repositories.agent_turns import AgentTurnRepository
 from app.repositories.conversations import ConversationRepository
@@ -62,14 +62,20 @@ class ConversationService:
         self.turns = AgentTurnRepository(session, user_id)
         self.logs = DecisionLogRepository(session, user_id)
 
-    async def create_with_opener(self) -> tuple[Conversation, TurnResult | None]:
+    async def create_with_opener(self) -> tuple[uuid.UUID, TurnResult | None]:
+        """The new conversation's id, and its opener (None if the opener failed).
+
+        The id is read before the opener runs: a failed or timed-out turn rolls back, which
+        expires loaded rows, and reading one afterwards would need database IO.
+        """
         conversation = await self.conversations.create()
         await self.session.commit()
+        conversation_id = conversation.id
         try:
-            opener = await self.run_turn(conversation.id, None, cold_start=True)
+            opener = await self.run_turn(conversation_id, None, cold_start=True)
         except Exception:
             opener = None
-        return conversation, opener
+        return conversation_id, opener
 
     async def run_turn(
         self,

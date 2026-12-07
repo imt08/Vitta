@@ -221,8 +221,7 @@ async def run_persona(
 
                 if spec.opener:
                     started = perf_counter()
-                    conversation, opener = await service.create_with_opener()
-                    conversation_id = conversation.id
+                    conversation_id, opener = await service.create_with_opener()
                     elapsed = round((perf_counter() - started) * 1000)
                     if opener is None:
                         observed = TurnObservation(error="opener generation failed")

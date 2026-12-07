@@ -72,7 +72,10 @@ ENVELOPES: tuple[EnvelopeSpec, ...] = (
         0.20,
     ),
     EnvelopeSpec(
-        "other", "Friends, gifts and other", frozenset({"friend_transfer", "gifts_charity"}), 0.20
+        "other",
+        "Friends, gifts and other",
+        frozenset({"friend_transfer", "gifts_charity", "other"}),
+        0.20,
     ),
 )
 ENVELOPE_BY_KEY: dict[str, EnvelopeSpec] = {spec.key: spec for spec in ENVELOPES}

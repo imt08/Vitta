@@ -110,21 +110,26 @@ async def test_unknown_development_user_gets_standard_error_envelope() -> None:
 
 
 @pytest.mark.parametrize(
-    ("failure", "delay", "status", "code"),
+    ("failure", "delay", "turn_limit", "status", "code"),
     [
-        ("outage", 0.0, 503, "agent_unavailable"),
-        (None, 2.0, 504, "turn_timeout"),
+        # Building a turn's context (the financial profile) takes a few hundred milliseconds.
+        # The limit must outlast it, so the timeout lands while the model is "thinking": on
+        # the in-memory test database, cancelling mid-query loses the database itself.
+        ("outage", 0.0, 10.0, 503, "agent_unavailable"),
+        (None, 6.0, 2.0, 504, "turn_timeout"),
     ],
 )
 async def test_turn_failures_become_honest_api_errors(
-    failure: str | None, delay: float, status: int, code: str
+    failure: str | None, delay: float, turn_limit: float, status: int, code: str
 ) -> None:
     settings = Settings(
         database_url="sqlite+aiosqlite:///:memory:",
         qdrant_url="http://127.0.0.1:1",
         dev_auth0_id="dev|api-failures",
     )
-    tuning = TUNING.model_copy(update={"embedding_dimensions": 32, "turn_timeout_seconds": 0.3})
+    tuning = TUNING.model_copy(
+        update={"embedding_dimensions": 32, "turn_timeout_seconds": turn_limit}
+    )
     app = create_app(settings, tuning)
     async with app.router.lifespan_context(app):
         async with app.state.database.engine.begin() as connection:

@@ -141,9 +141,9 @@ async def create_conversation(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> CreateConversationResponse:
-    conversation, opener = await _service(request, session, user).create_with_opener()
+    conversation_id, opener = await _service(request, session, user).create_with_opener()
     return CreateConversationResponse(
-        conversation_id=conversation.id,
+        conversation_id=conversation_id,
         opener_message=(MessageResponse.from_row(opener.assistant_message) if opener else None),
         status="ready" if opener else "opener_failed",
     )

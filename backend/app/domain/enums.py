@@ -65,6 +65,13 @@ class CategorySource(StrEnum):
     CATALOG = "catalog"
 
 
+class TransactionOrigin(StrEnum):
+    """Where a transaction came from: a bank/card/SMS source, or typed in by the person."""
+
+    IMPORTED = "imported"
+    MANUAL = "manual"
+
+
 class TransactionChannel(StrEnum):
     """How money moved, as stated in the source text."""
 

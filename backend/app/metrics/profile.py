@@ -29,7 +29,7 @@ from app.db.models import (
     UserFact,
 )
 from app.domain.clock import IST
-from app.domain.enums import AccountKind, Basis
+from app.domain.enums import AccountKind, Basis, TransactionOrigin
 from app.domain.loans import outstanding
 from app.metrics.coverage import Coverage, coverage
 from app.tools.budget import ENVELOPE_BY_KEY, FLEXIBLE_CATEGORIES
@@ -155,7 +155,14 @@ async def _liquid_history(
         await session.execute(
             select(Transaction.occurred_at, Transaction.amount_paise)
             .join(Account, Account.id == Transaction.account_id)
-            .where(Transaction.user_id == user_id, Account.kind != AccountKind.CREDIT_CARD)
+            .where(
+                Transaction.user_id == user_id,
+                Account.kind != AccountKind.CREDIT_CARD,
+                Transaction.origin == TransactionOrigin.IMPORTED,
+            )
+            # Balances come from the bank: every imported movement counts, excluded or not
+            # (the money did move), and manual entries never do.
+            .execution_options(include_excluded=True)
         )
     )
     history = {}
@@ -174,7 +181,14 @@ async def _card_history(
         await session.execute(
             select(Transaction.occurred_at, Transaction.amount_paise)
             .join(Account, Account.id == Transaction.account_id)
-            .where(Transaction.user_id == user_id, Account.kind == AccountKind.CREDIT_CARD)
+            .where(
+                Transaction.user_id == user_id,
+                Account.kind == AccountKind.CREDIT_CARD,
+                Transaction.origin == TransactionOrigin.IMPORTED,
+            )
+            # Balances come from the bank: every imported movement counts, excluded or not
+            # (the money did move), and manual entries never do.
+            .execution_options(include_excluded=True)
         )
     )
     history = {}

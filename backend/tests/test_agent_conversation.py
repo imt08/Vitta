@@ -91,7 +91,7 @@ async def test_conversation_turns_are_logged_and_idempotent(agent_session) -> No
     runner = AgentGraphRunner(LocalAgentModel(32), FakeVectorStore(), memory_top_k=5)
     service = ConversationService(session, user.id, runner)
 
-    conversation, opener = await service.create_with_opener()
+    conversation_id, opener = await service.create_with_opener()
 
     assert opener is not None
     assert opener.assistant_message.message_metadata["cold_start"] is True
@@ -99,12 +99,12 @@ async def test_conversation_turns_are_logged_and_idempotent(agent_session) -> No
 
     key = uuid.uuid4()
     turn = await service.run_turn(
-        conversation.id,
+        conversation_id,
         "Can I afford a ₹25,000 purchase?",
         idempotency_key=key,
     )
     replay = await service.run_turn(
-        conversation.id,
+        conversation_id,
         "This body is ignored for the same idempotency key",
         idempotency_key=key,
     )
@@ -114,7 +114,7 @@ async def test_conversation_turns_are_logged_and_idempotent(agent_session) -> No
     assert replay.turn.id == turn.turn.id
     assert "comfortable" in turn.assistant_message.content.lower()
     message_count = await session.scalar(
-        select(func.count(Message.id)).where(Message.conversation_id == conversation.id)
+        select(func.count(Message.id)).where(Message.conversation_id == conversation_id)
     )
     assert message_count == 3
 
@@ -141,15 +141,15 @@ async def test_agent_writes_and_retrieves_cross_turn_memory(agent_session) -> No
     session, user, _ = agent_session
     runner = AgentGraphRunner(LocalAgentModel(32), FakeVectorStore(), memory_top_k=5)
     service = ConversationService(session, user.id, runner)
-    conversation, _ = await service.create_with_opener()
+    conversation_id, _ = await service.create_with_opener()
 
     await service.run_turn(
-        conversation.id,
+        conversation_id,
         "I prefer not to be told what to cut.",
         idempotency_key=uuid.uuid4(),
     )
     recall = await service.run_turn(
-        conversation.id,
+        conversation_id,
         "What do you remember about me?",
         idempotency_key=uuid.uuid4(),
     )
