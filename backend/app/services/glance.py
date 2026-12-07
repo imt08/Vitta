@@ -400,6 +400,10 @@ async def build_glance(
     for card in await card_dues(user_id, session, as_of=today):
         if card.status == "paid" or card.due_date > today + timedelta(days=DUES_HORIZON_DAYS):
             continue
+        # Past the due date with at least the minimum paid, nothing is overdue: the rest is a
+        # carried balance (shown as card debt and in the next step), not a bill.
+        if card.due_date < today and card.paid_since_statement_paise >= card.minimum_due_paise:
+            continue
         dues.append(
             Due(
                 kind="card",

@@ -193,9 +193,9 @@ and an AI that reasons over the whole picture.
 - [x] The agent gets the financial profile and the coverage map in context.
 
 #### Step D2 — App shell and Home dashboard
-- [ ] Responsive shell: a sidebar on a computer, a bottom tab bar on a phone, and chat
+- [x] Responsive shell: a sidebar on a computer, a bottom tab bar on a phone, and chat
   available on every page (side panel or tab).
-- [ ] Home as an analytical dashboard:
+- [x] Home as an analytical dashboard:
   - today, this week and this month against budget, with a pace chart;
   - money (balances, card owed, available limit);
   - budget by category;
@@ -518,3 +518,23 @@ One line per finished step: what was done, and what's open.
     - A test flake from in-memory SQLite connections.
   - **Totals:** 268 tests, local evals 51/51.
   - **Next:** D2, the app shell and Home dashboard.
+- **2026-12-07** — Step D2 done.
+  - **Backend:** `GET /v1/dashboard` gives every widget's data. It's computed from the glance,
+    the profile and the savings plan, so the dashboard and the chat agree.
+  - **Shell:**
+    - A sidebar on a computer and a tab bar on a phone.
+    - Ask Vitta from any widget: a chat drawer on a computer, the chat page on a phone.
+    - Placeholder pages for Analysis, Transactions and Plan.
+  - **Home:**
+    - Safe to spend, this week's bars, the month's pace line and budget by category.
+    - Money tiles, coming up, biggest spends and recent transactions.
+    - Savings and goals, protection, and what Vitta can see.
+    - Each widget has an empty state from the coverage map.
+  - **Fixes along the way:**
+    - A card paid at least the minimum showed as "overdue" after its due date. It is now
+      treated as a carried balance.
+    - "Spent today" counted EMIs that safe-to-spend already sets aside.
+    - The old glance home, landing page and their styles are removed.
+  - **Checked:** at computer and phone width for B (thin data, card debt) and E (whole
+    picture). 276 tests.
+  - **Next:** D3, the Transactions page.

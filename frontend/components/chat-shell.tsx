@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 
 import { Inspector } from "@/components/inspector";
@@ -54,7 +53,15 @@ async function openConversation(): Promise<Opened> {
   };
 }
 
-export function ChatShell() {
+type ChatShellProps = {
+  // Inside the "Ask Vitta" drawer on a wide screen: no page chrome, a close button instead.
+  embedded?: boolean;
+  // A question to send as soon as the conversation is ready (a tap on a dashboard widget).
+  initialAsk?: string | null;
+  onClose?: () => void;
+};
+
+export function ChatShell({ embedded = false, initialAsk = null, onClose }: ChatShellProps) {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -116,10 +123,14 @@ export function ChatShell() {
     // opening request and one carried-over question through refs, so the conversation is
     // created once and the question is sent once, by whichever run is still mounted.
     if (pendingAsk.current === undefined) {
-      // A question carried over from a tap on the home screen (/chat?ask=...). Removed from
-      // the address bar straight away so a reload doesn't ask it twice.
-      pendingAsk.current = new URLSearchParams(window.location.search).get("ask")?.trim() || null;
-      if (pendingAsk.current) window.history.replaceState(null, "", "/chat");
+      // A question from a dashboard widget: passed in by the drawer, or carried over to the
+      // chat page as /chat?ask=... and removed from the address bar so a reload doesn't ask
+      // it twice.
+      const fromUrl = embedded
+        ? null
+        : new URLSearchParams(window.location.search).get("ask")?.trim() || null;
+      if (fromUrl) window.history.replaceState(null, "", "/chat");
+      pendingAsk.current = initialAsk?.trim() || fromUrl;
     }
     opening.current ??= openConversation();
 
@@ -151,6 +162,8 @@ export function ChatShell() {
     return () => {
       cancelled = true;
     };
+    // Runs once per mount; the drawer remounts this component for each new question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -172,33 +185,28 @@ export function ChatShell() {
   }
 
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <Link href="/" className="app-brand" aria-label="Vitta home">
-          <span className="brand-mark small" aria-hidden="true">V</span>
-          <span>Vitta</span>
-        </Link>
-        <div className="header-status">
-          <span className="status-dot" /> Demo finances
-        </div>
-        <button
-          className={`inspector-button ${inspectorOpen ? "active" : ""}`}
-          type="button"
-          onClick={() => setInspectorOpen((open) => !open)}
-          aria-expanded={inspectorOpen}
-        >
-          <span className="inspect-icon" aria-hidden="true">⌁</span>
-          How this answer was made
-        </button>
+    <div className={embedded ? "chat-embedded" : "chat-page"}>
+      <header className="chat-bar">
+        <h1>{embedded ? "Ask Vitta" : "Chat"}</h1>
+        {embedded ? (
+          <button type="button" className="chat-close" onClick={onClose} aria-label="Close chat">
+            ×
+          </button>
+        ) : (
+          <button
+            className={`inspector-button ${inspectorOpen ? "active" : ""}`}
+            type="button"
+            onClick={() => setInspectorOpen((open) => !open)}
+            aria-expanded={inspectorOpen}
+          >
+            <span className="inspect-icon" aria-hidden="true">⌁</span>
+            <span className="inspect-label">How this answer was made</span>
+          </button>
+        )}
       </header>
 
-      <div className={`workspace ${inspectorOpen ? "with-inspector" : ""}`}>
+      <div className={`workspace ${inspectorOpen && !embedded ? "with-inspector" : ""}`}>
         <section className="chat-panel" aria-label="Financial companion chat">
-          <div className="chat-heading">
-            <p className="eyebrow">Your money space</p>
-            <h1>Good to see you.</h1>
-            <p>Ask plainly. We’ll work through one thing at a time.</p>
-          </div>
 
           <div className="message-list" aria-live="polite">
             {loading ? (
@@ -286,7 +294,7 @@ export function ChatShell() {
           </div>
         </section>
 
-        {inspectorOpen ? (
+        {inspectorOpen && !embedded ? (
           <Inspector
             conversationId={conversationId}
             latestTurnId={latestTurnId}
@@ -294,6 +302,6 @@ export function ChatShell() {
           />
         ) : null}
       </div>
-    </main>
+    </div>
   );
 }

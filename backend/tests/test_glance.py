@@ -111,6 +111,14 @@ async def test_card_dues_show_with_the_minimum_and_a_debt_aware_note(session_fac
         assert glance.safe_to_spend.status in {"over", "tight", "ok"}
 
 
+async def test_a_card_paid_at_least_the_minimum_is_not_shown_as_overdue(session_factory) -> None:
+    # B pays a fixed amount above the minimum each month. After the due date the rest is a
+    # carried balance (card debt), not an overdue bill.
+    glance, _ = await _glance(session_factory, "B", date(2026, 12, 7))
+    assert not [d for d in glance.dues if d.kind == "card" and d.days_until < 0]
+    assert glance.card_outstanding_paise > 0
+
+
 async def test_glance_endpoint_serves_the_development_user() -> None:
     settings = Settings(
         database_url="sqlite+aiosqlite:///:memory:",

@@ -38,6 +38,37 @@ Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets 
 
 ## Pages / routes
 
+*As built (Phase D, Step D2, 2026-12-07):*
+- **One app for computer and phone.**
+  - **Shell:** [app-shell.tsx](../../frontend/components/app-shell.tsx) wraps every page.
+  - **Computer (900px and wider):** a sidebar. **Phone:** a bottom tab bar.
+  - **Pages:** Home, Analysis, Transactions, Plan and Chat. Analysis, Transactions and Plan are placeholders that say what they will hold.
+- **Vitta from every page.**
+  - **The hook:** widgets call `useAsk()(question)`.
+  - **On a computer:** the chat opens in a drawer beside the page; `ChatShell` runs in `embedded` mode with `initialAsk`. A new question remounts the drawer, so it's sent once.
+  - **On a phone:** the question goes to `/chat?ask=…`, as before.
+  - **The chat page** has a slim bar and keeps the developer inspector. On a phone its composer sits above the tab bar.
+- **`/` is the analytical dashboard** ([dashboard-home.tsx](../../frontend/components/dashboard-home.tsx)), fed by `GET /v1/dashboard`.
+  - **Widgets:**
+    - safe to spend today (the hero number);
+    - this week as day bars against the daily allowance;
+    - the next step and one insight;
+    - the month's cumulative spending against an even pace to the budget;
+    - budget by category, with a where-you-should-be-by-today marker;
+    - money tiles: bank, card, investments, net worth;
+    - coming up this month;
+    - biggest spends;
+    - recent transactions;
+    - savings and goals;
+    - protection;
+    - what Vitta can see.
+  - **Empty states:** a widget whose layer is missing shows what's missing and the coverage map's unlock text. Unknown is never shown as ₹0. A figure that rests on what the user told Vitta is tagged.
+- **Charts** ([charts.tsx](../../frontend/components/charts.tsx)) are hand-built with SVG and HTML, with no chart library.
+  - **Colour:** one validated series colour (`--chart-1` `#2e8b57`; `--chart-2` `#8a63d2` is reserved).
+  - **Marks:** a 2px line with a 10% wash, a muted dashed reference line, bars no wider than 24px with rounded tops, hairline gridlines.
+  - **Reading them:** a hover or touch tooltip on every chart, and a "View as table" for each.
+  - **Status** (good, warning, critical) always carries an icon and a label.
+
 *Installable web app (Phase C, Step C7, 2026-12-06):*
 - **[manifest.ts](../../frontend/app/manifest.ts)** makes Vitta installable ("Add to home screen"). It opens on the glance, full screen, in portrait.
 - **Icons:** drawn by [make_icons.py](../../frontend/scripts/make_icons.py) as plain shapes, with no font licensing: 192 and 512, a maskable 512 that Android can crop, `app/icon.png` and `app/apple-icon.png`.

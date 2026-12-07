@@ -207,6 +207,7 @@ export type Glance = {
     set_aside_paise: number;
     set_aside_rule: string;
     left_over_paise: number;
+    daily_pace_paise: number;
     note: string;
   };
   month: {
@@ -278,4 +279,51 @@ export type DaySummary = {
 
 export function getSummary(): Promise<DaySummary> {
   return request<DaySummary>("/summary");
+}
+
+// GET /v1/dashboard (backend app/services/dashboard.py). Amounts are paise.
+export type DashboardItem = {
+  name: string;
+  amount_paise: number;
+  day: string;
+  kind: "made" | "planned";
+  category: string | null;
+};
+
+export type Dashboard = {
+  as_of: string;
+  glance: Glance;
+  week: { day: string; spent_paise: number }[];
+  week_spent_paise: number;
+  week_allowance_paise: number;
+  month_spent_paise: number;
+  month_budget_paise: number;
+  pace: { day: number; spent_paise: number | null; ideal_paise: number }[];
+  money: {
+    savings_paise: number | null;
+    card_owed_paise: number | null;
+    card_available_paise: number | null;
+    investments_paise: number | null;
+    investments_basis: string;
+    net_worth_paise: number | null;
+    net_worth_basis: string;
+    net_worth_covers: string[];
+    net_worth_missing: string[];
+  };
+  big_expenses: DashboardItem[];
+  recent: {
+    transaction_id: string;
+    name: string;
+    amount_paise: number;
+    occurred_at: string;
+    category: string;
+    channel: string | null;
+  }[];
+  savings: { target_paise: number; target_source: string; saved_this_month_paise: number };
+  protection: { status: "ok" | "gaps" | "unknown"; summary: string; renewals: DashboardItem[] };
+  coverage: { key: string; label: string; status: string; unlock: string | null }[];
+};
+
+export function getDashboard(): Promise<Dashboard> {
+  return request<Dashboard>("/dashboard");
 }

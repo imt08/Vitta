@@ -1,5 +1,5 @@
-import { GlanceHome } from "@/components/glance-home";
+import { DashboardHome } from "@/components/dashboard-home";
 
 export default function Home() {
-  return <GlanceHome />;
+  return <DashboardHome />;
 }
