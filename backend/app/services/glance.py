@@ -97,6 +97,9 @@ class SafeToSpend(BaseModel):
     set_aside_rule: str
     # Flexible money beyond the normal daily pace: on track to be left over at month end.
     left_over_paise: int = 0
+    # The month's flexible money spread evenly over its days: the daily allowance on a
+    # normal day, and seven of them make the weekly allowance.
+    daily_pace_paise: int = 0
     note: str
 
 
@@ -252,6 +255,7 @@ async def _safe_to_spend(
         set_aside_paise=set_aside,
         set_aside_rule=rule,
         left_over_paise=left_over,
+        daily_pace_paise=pace,
         note=note,
     )
 
