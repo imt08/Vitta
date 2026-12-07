@@ -83,6 +83,7 @@ class TransactionChannel(StrEnum):
     BBPS = "bbps"  # bill payments: electricity, postpaid
     STANDING_INSTRUCTION = "standing_instruction"  # recurring card charges (subscriptions)
     CARD_CHARGES = "card_charges"  # finance charges, fees and their GST, on a card statement
+    CASH = "cash"  # typed in by the person (Phase D, Step D3); no source text
     INTERNAL = "internal"  # card bill payments and transfers between the user's own accounts
 
 

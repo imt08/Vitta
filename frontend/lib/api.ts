@@ -66,6 +66,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const body = (await response.json().catch(() => ({}))) as ErrorEnvelope;
     throw new Error(body.error?.message ?? `Request failed (${response.status})`);
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -326,4 +327,110 @@ export type Dashboard = {
 
 export function getDashboard(): Promise<Dashboard> {
   return request<Dashboard>("/dashboard");
+}
+
+// The Transactions page (GET/POST/PATCH/DELETE /v1/transactions).
+export type TransactionItem = {
+  id: string;
+  occurred_at: string;
+  day: string;
+  name: string;
+  merchant: string | null;
+  amount_paise: number; // negative for money out
+  category: string;
+  category_label: string;
+  account_id: string;
+  account_name: string;
+  channel: string | null;
+  counterparty: string | null;
+  reference: string | null;
+  note: string | null;
+  origin: "imported" | "manual";
+  excluded: boolean;
+  edited: boolean;
+  is_recurring: boolean;
+};
+
+export type TransactionDetail = TransactionItem & {
+  description_raw: string;
+  sources: { kind: string; sender: string | null; raw_text: string; received_at: string }[];
+  rule_category: string | null;
+};
+
+export type CategoryOption = { key: string; label: string; group: string };
+
+export type TransactionList = {
+  month: string | null;
+  months: string[];
+  totals: {
+    count: number;
+    in_paise: number;
+    out_paise: number;
+    excluded_count: number;
+    moves_count: number;
+  };
+  days: { day: string; in_paise: number; out_paise: number; items: TransactionItem[] }[];
+  accounts: { id: string; name: string; kind: string }[];
+  categories: CategoryOption[];
+  truncated: boolean;
+};
+
+export type TransactionFilters = {
+  month?: string | null;
+  q?: string;
+  category?: string;
+  account_id?: string;
+  direction?: "in" | "out" | "";
+};
+
+export function listTransactions(filters: TransactionFilters): Promise<TransactionList> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  const query = params.toString();
+  return request<TransactionList>(`/transactions${query ? `?${query}` : ""}`);
+}
+
+export function getTransaction(id: string): Promise<TransactionDetail> {
+  return request<TransactionDetail>(`/transactions/${id}`);
+}
+
+export type NewTransaction = {
+  direction: "in" | "out";
+  amount_paise: number;
+  name: string;
+  category: string;
+  day: string;
+  account_id?: string | null;
+  note?: string | null;
+};
+
+export function addTransaction(entry: NewTransaction): Promise<TransactionDetail> {
+  return request<TransactionDetail>("/transactions", {
+    method: "POST",
+    body: JSON.stringify(entry),
+  });
+}
+
+export type TransactionEdit = {
+  name?: string;
+  category?: string;
+  note?: string;
+  excluded?: boolean;
+  apply_to_merchant?: boolean;
+  amount_paise?: number;
+  direction?: "in" | "out";
+  day?: string;
+};
+
+export function editTransaction(id: string, edit: TransactionEdit): Promise<TransactionDetail> {
+  return request<TransactionDetail>(`/transactions/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(edit),
+  });
+}
+
+export function deleteTransaction(id: string): Promise<void> {
+  return request<void>(`/transactions/${id}`, { method: "DELETE" });
 }

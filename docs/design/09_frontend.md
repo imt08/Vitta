@@ -69,6 +69,19 @@ Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets 
   - **Reading them:** a hover or touch tooltip on every chart, and a "View as table" for each.
   - **Status** (good, warning, critical) always carries an icon and a label.
 
+*Transactions page (Phase D, Step D3, 2026-12-07):*
+- **[transactions-page.tsx](../../frontend/components/transactions-page.tsx):** one month at a time, grouped by day.
+  - **Controls:** a month stepper, a search that looks across every month, category and account filters, and an in/out switch.
+  - **Totals strip:** money out, money in and a count. It says why card bill payments and excluded rows aren't counted.
+- **Opening a transaction:** a row opens to show when it happened, the account, how it was paid, the counterparty and the reference. It also shows **where it came from**: each original SMS, UPI notification or statement line, verbatim.
+- **Actions:**
+  - **Edit:** name, category, note. "Always put *merchant* in this category" also updates past transactions. Manual entries can also change amount, direction and date.
+  - **Exclude or include again:** imported rows only.
+  - **Delete:** manual entries only, after a confirmation.
+  - **Ask Vitta about this:** opens the chat with a question about that transaction.
+- **Add a transaction:** a form above the list, cash by default. It says that a manual entry counts in spending but doesn't change a balance.
+- **Display:** excluded rows stay visible, muted and struck through, with a tag. Amounts show paise when there are any.
+
 *Installable web app (Phase C, Step C7, 2026-12-06):*
 - **[manifest.ts](../../frontend/app/manifest.ts)** makes Vitta installable ("Add to home screen"). It opens on the glance, full screen, in portrait.
 - **Icons:** drawn by [make_icons.py](../../frontend/scripts/make_icons.py) as plain shapes, with no font licensing: 192 and 512, a maskable 512 that Android can crop, `app/icon.png` and `app/apple-icon.png`.

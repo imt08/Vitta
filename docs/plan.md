@@ -209,11 +209,11 @@ and an AI that reasons over the whole picture.
   Every widget has an empty state for a missing layer.
 
 #### Step D3 — Transactions page
-- [ ] List grouped by day, with search, filters and a running total.
-- [ ] Each transaction expands to show its original source.
-- [ ] Add (manual entries), edit (category, merchant, note, with "always categorise this
+- [x] List grouped by day, with search, filters and a running total.
+- [x] Each transaction expands to show its original source.
+- [x] Add (manual entries), edit (category, merchant, note, with "always categorise this
   merchant as…"), and exclude imported transactions; real delete only for manual ones.
-- [ ] Every page reflects edits immediately.
+- [x] Every page reflects edits immediately.
 
 #### Step D4 — Analysis page
 - [ ] A period selector, and these views:
@@ -538,3 +538,28 @@ One line per finished step: what was done, and what's open.
   - **Checked:** at computer and phone width for B (thin data, card debt) and E (whole
     picture). 276 tests.
   - **Next:** D3, the Transactions page.
+- **2026-12-07** — Step D3 done.
+  - **API:** list by month or search across months, the original sources, add (cash by default),
+    edit, a merchant category rule, exclude, and delete for manual entries.
+  - **One rule for excluded transactions:** an ORM hook hides them from every query, so no
+    figure anywhere can forget the filter. Balance history still counts them, because the
+    money did move.
+  - **Manual entries** change spending, never balances. Balances come from the bank.
+  - **Card bill payments** are listed but not counted as money in or out. Counting them would
+    count the same money twice: out of the bank and into the card.
+  - **Edits** clear stored monthly snapshots from their month on.
+  - **Page:** a month stepper, search, filters and totals. A row opens to show the bank's
+    original text, with edit, exclude or delete, and "Ask Vitta about this".
+  - **Checked:** in a real browser over the DevTools protocol, at computer and phone width.
+    Opened and edited a row, searched, used the add form, and confirmed the D2 chat drawer
+    sends its question. Excluding an ₹801 Zomato order lowered the dashboard's month spending
+    by exactly ₹801.39.
+  - **Fixes along the way:**
+    - The turn-failure API test was flaky. Since the profile joined each turn's context, its
+      0.3s limit could fire mid-query, which loses the in-memory test database.
+    - `create_with_opener` now returns the conversation id read before the opener runs.
+  - **Open for the parsing phase:** if an ATM withdrawal counts as spending and the cash
+    spends are also logged, the same money counts twice. When real statements arrive,
+    withdrawals should become a move into Cash.
+  - **Totals:** 290 tests, local evals 51/51.
+  - **Next:** D4, the Analysis page.

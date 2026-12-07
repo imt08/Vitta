@@ -87,10 +87,18 @@ async def test_month_list_groups_by_day_with_totals(session_factory) -> None:
     assert all(g.day.month == 12 and g.day <= AS_OF for g in page.days)
     items = [item for group in page.days for item in group.items]
     assert page.totals.count == len(items)
-    assert page.totals.out_paise == -sum(i.amount_paise for i in items if i.amount_paise < 0)
-    assert page.totals.in_paise == sum(i.amount_paise for i in items if i.amount_paise > 0)
+    # A card bill paid from savings is out of the bank and into the card: listed, not counted.
+    counted = [i for i in items if i.category != "credit_card_payment"]
+    assert page.totals.moves_count == len(items) - len(counted) > 0
+    assert page.totals.out_paise == -sum(i.amount_paise for i in counted if i.amount_paise < 0)
+    assert page.totals.in_paise == sum(i.amount_paise for i in counted if i.amount_paise > 0)
     assert all(
-        g.out_paise == -sum(i.amount_paise for i in g.items if i.amount_paise < 0)
+        g.out_paise
+        == -sum(
+            i.amount_paise
+            for i in g.items
+            if i.amount_paise < 0 and i.category != "credit_card_payment"
+        )
         for g in page.days
     )
     assert {c.key for c in page.categories} == CATEGORIES

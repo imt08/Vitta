@@ -21,9 +21,12 @@ from app.db.models import Account, CategoryRule, MetricSnapshot, Transaction, Tr
 from app.db.visibility import INCLUDE_EXCLUDED
 from app.domain.categories import CATEGORIES, CATEGORY_GROUPS
 from app.domain.clock import IST
-from app.domain.enums import AccountKind, TransactionOrigin
+from app.domain.enums import AccountKind, TransactionChannel, TransactionOrigin
 
 SEARCH_LIMIT = 500  # rows across all months when searching everything
+# Money moving between the person's own accounts: a card bill paid from savings shows as money
+# out of the bank and money into the card. Listed, but not counted as money in or out.
+MOVES = frozenset({"credit_card_payment"})
 CASH_ACCOUNT_NAME = "Cash"
 
 
@@ -84,6 +87,7 @@ class Totals(BaseModel):
     in_paise: int
     out_paise: int  # positive
     excluded_count: int
+    moves_count: int  # card bill payments between own accounts, listed but not counted
 
 
 class AccountOption(BaseModel):
@@ -312,13 +316,14 @@ async def list_transactions(
     for item in items:
         group = days.setdefault(item.day, DayGroup(day=item.day, in_paise=0, out_paise=0, items=[]))
         group.items.append(item)
-        if item.excluded:
-            continue  # shown, so it can be included again, but not counted
+        if item.excluded or item.category in MOVES:
+            continue  # shown (an excluded one can be included again), but not counted
         if item.amount_paise > 0:
             group.in_paise += item.amount_paise
         else:
             group.out_paise -= item.amount_paise
-    counted = [item for item in items if not item.excluded]
+    kept = [item for item in items if not item.excluded]
+    counted = [item for item in kept if item.category not in MOVES]
 
     month_rows = await session.execute(
         select(Transaction.occurred_at)
@@ -331,10 +336,11 @@ async def list_transactions(
         month=month,
         months=months,
         totals=Totals(
-            count=len(counted),
+            count=len(kept),
             in_paise=sum(i.amount_paise for i in counted if i.amount_paise > 0),
             out_paise=-sum(i.amount_paise for i in counted if i.amount_paise < 0),
-            excluded_count=len(items) - len(counted),
+            excluded_count=len(items) - len(kept),
+            moves_count=len(kept) - len(counted),
         ),
         days=list(days.values()),
         accounts=[
@@ -401,7 +407,7 @@ async def add_transaction(
         category=entry.category,
         category_confidence=1.0,
         merchant=name,
-        channel="cash" if account.name == CASH_ACCOUNT_NAME else None,
+        channel=TransactionChannel.CASH.value if account.name == CASH_ACCOUNT_NAME else None,
         note=(entry.note or "").strip() or None,
         origin=TransactionOrigin.MANUAL.value,
     )

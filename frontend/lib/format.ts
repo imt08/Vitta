@@ -10,6 +10,20 @@ export function rupees(paise: number): string {
   return value < 0 ? `−${inr.format(-value)}` : inr.format(value);
 }
 
+// Exact amounts for a single transaction: paise shown only when there are any (₹525.50).
+const inrPaise = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export function exactRupees(paise: number): string {
+  if (paise % 100 === 0) return rupees(paise);
+  const value = paise / 100;
+  return value < 0 ? `−${inrPaise.format(-value)}` : inrPaise.format(value);
+}
+
 export function dueLabel(daysUntil: number): string {
   if (daysUntil < 0) return daysUntil === -1 ? "overdue by a day" : `overdue by ${-daysUntil} days`;
   if (daysUntil === 0) return "today";

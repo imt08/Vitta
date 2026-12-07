@@ -138,6 +138,27 @@ The home screen's numbers, all computed in code from the same tools the agent us
 - **`insight`:** one, by priority: card interest last month, an unused subscription, a category up on the month before, a weekend spike (biggest category), one big spend.
 - **`asks`:** the chat question behind each card.
 
+#### Transactions *(Phase D, Step D3)*
+The Transactions page ([transactions.py](../../backend/app/services/transactions.py)).
+
+- **`GET /transactions`:** one month, newest day first, with that day's money in and out.
+  - **Parameters:** `month` (any day in it), `q`, `category`, `account_id`, `direction` (`in`/`out`).
+  - **Search:** `q` without a month searches every month: name, bank description, merchant, counterparty and note. It returns at most 500 rows and sets `truncated` when there are more.
+  - **Totals:** money in and out leave out excluded rows. They also leave out card bill payments, which move money between the person's own accounts; `moves_count` says how many.
+  - **Also returned:** the months that have data, the accounts, and every category grouped for a picker ([categories.py](../../backend/app/domain/categories.py)).
+- **`GET /transactions/{id}`:** the transaction, its original SMS, notification or statement lines, and the merchant's category rule if one is set.
+- **`POST /transactions`:** a manual entry (`direction`, `amount_paise`, `name`, `category`, `day`, optional `account_id` and `note`).
+  - **Account:** without one, it goes to a Cash account, created on first use.
+  - **Effect:** a manual entry counts as spending or income but never moves a balance; balances come from the bank.
+- **`PATCH /transactions/{id}`:** `name`, `category`, `note`, `excluded`.
+  - **`apply_to_merchant: true`** saves a rule ("always categorise this merchant as…") and recategorises every past transaction from that merchant.
+  - **Manual entries only:** `amount_paise`, `direction` and `day`. On an imported one these return 409 `not_allowed`: the bank's amount stands, and the fix is to exclude it.
+- **`DELETE /transactions/{id}`:** manual entries only; an imported one returns 409 `not_allowed`.
+- **Every page reflects a change on its next load:**
+  - **Excluded rows:** hidden from every query by one ORM hook ([visibility.py](../../backend/app/db/visibility.py)), so the tools, metrics, dashboard and chat all agree. The Transactions page opts out with `include_excluded`, so it can show excluded rows.
+  - **Balance history:** counts every imported row, excluded or not (the money did move), and never a manual one.
+  - **Snapshots:** a change clears stored monthly snapshots from its month on, so they're written again.
+
 #### `GET /decision-logs/{turn_id}`
 Returns all decision-log rows for a single turn.
 
