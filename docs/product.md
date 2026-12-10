@@ -58,6 +58,10 @@ One responsive web app for **computer and phone** (not phone-only):
 - **Analysis:** months and years: income against spending against savings, categories over
   time, fixed against flexible, merchants and recurring payments, patterns, credit card,
   goals, and net worth.
+- **Wealth** *(added 2026-12-10)*: what the person owns and owes.
+  - **Now:** net worth now and over the year, by part, and investments (holdings, gain, mix,
+    monthly SIPs, goals a holding is for).
+  - **Later steps:** protection, debt and family join it.
 - **Transactions:** a clear list with search and filters, the original source of each
   transaction, and add, edit and exclude.
 - **Plan:** budget, savings target, goals, protection, and where savings go next, all editable

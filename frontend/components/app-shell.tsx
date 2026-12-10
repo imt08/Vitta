@@ -26,6 +26,11 @@ const NAV: NavItem[] = [
     icon: <path d="M5 19V11M10 19V6M15 19v-5M20 19V9" />,
   },
   {
+    href: "/wealth",
+    label: "Wealth",
+    icon: <path d="M12 4 4 8l8 4 8-4zM4 12l8 4 8-4M4 16l8 4 8-4" />,
+  },
+  {
     href: "/transactions",
     label: "Transactions",
     icon: <path d="M5 7h14M5 12h14M5 17h9" />,

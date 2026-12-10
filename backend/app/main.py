@@ -19,6 +19,7 @@ from app.api.plan import router as plan_router
 from app.api.profile import router as profile_router
 from app.api.summary import router as summary_router
 from app.api.transactions import router as transactions_router
+from app.api.wealth import router as wealth_router
 from app.auth.tokens import TokenVerifier
 from app.config import APP_NAME, TUNING, Settings, Tuning, get_settings
 from app.db.session import Database
@@ -107,6 +108,7 @@ def create_app(settings: Settings | None = None, tuning: Tuning = TUNING) -> Fas
     app.include_router(dashboard_router, prefix="/v1")
     app.include_router(analysis_router, prefix="/v1")
     app.include_router(plan_router, prefix="/v1")
+    app.include_router(wealth_router, prefix="/v1")
     app.include_router(profile_router, prefix="/v1")
     app.include_router(summary_router, prefix="/v1")
     app.include_router(transactions_router, prefix="/v1")

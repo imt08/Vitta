@@ -647,3 +647,50 @@ export function addPlanGoal(goal: GoalInput & { description: string }): Promise<
 export function editPlanGoal(goalId: string, edit: GoalInput): Promise<Plan> {
   return request<Plan>(`/plan/goals/${goalId}`, { method: "PATCH", body: JSON.stringify(edit) });
 }
+
+// GET /v1/wealth: investments and net worth.
+export type Wealth = {
+  as_of: string;
+  months: string[];
+  investments_status: "present" | "partial" | "told" | "none" | "missing";
+  investments_unlock: string | null;
+  told_estimate_paise: number | null;
+  holdings: {
+    id: string;
+    name: string;
+    asset_class: string;
+    class_label: string;
+    bucket: string;
+    value_paise: number;
+    invested_paise: number | null;
+    gain_paise: number | null;
+    gain_pct: number | null;
+    as_of: string;
+    source: string;
+    goal: string | null;
+    history: (number | null)[];
+  }[];
+  total_value_paise: number | null;
+  total_invested_paise: number | null;
+  total_gain_paise: number | null;
+  cost_known_for_all: boolean;
+  mix: { bucket: string; value_paise: number; share: number }[];
+  equity_share: number | null;
+  flows: { name: string; category: string; monthly_paise: number; months_seen: number }[];
+  monthly_investing_paise: number | null;
+  goal_links: { goal_id: string; description: string; holdings: string[]; holdings_value_paise: number }[];
+  net_worth_paise: number | null;
+  net_worth_basis: string;
+  net_worth_parts: { key: string; label: string; value_paise: number | null; basis: string }[];
+  net_worth_missing: string[];
+  history: (AnalysisMonth & {
+    bank_paise: number | null;
+    investments_paise: number | null;
+    cards_paise: number | null;
+    loans_paise: number | null;
+  })[];
+};
+
+export function getWealth(): Promise<Wealth> {
+  return request<Wealth>("/wealth");
+}

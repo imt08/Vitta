@@ -42,7 +42,7 @@ Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets 
 - **One app for computer and phone.**
   - **Shell:** [app-shell.tsx](../../frontend/components/app-shell.tsx) wraps every page.
   - **Computer (900px and wider):** a sidebar. **Phone:** a bottom tab bar.
-  - **Pages:** Home, Analysis, Transactions, Plan and Chat. Analysis, Transactions and Plan are placeholders that say what they will hold.
+  - **Pages:** Home, Analysis, Wealth, Transactions, Plan and Chat. The Wealth page was added in D6 and is the sixth item in both the sidebar and the phone tab bar, which fits at phone width.
 - **Vitta from every page.**
   - **The hook:** widgets call `useAsk()(question)`.
   - **On a computer:** the chat opens in a drawer beside the page; `ChatShell` runs in `embedded` mode with `initialAsk`. A new question remounts the drawer, so it's sent once.
@@ -68,6 +68,18 @@ Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets 
   - **Marks:** a 2px line with a 10% wash, a muted dashed reference line, bars no wider than 24px with rounded tops, hairline gridlines.
   - **Reading them:** a hover or touch tooltip on every chart, and a "View as table" for each.
   - **Status** (good, warning, critical) always carries an icon and a label.
+
+*Wealth page (Phase D, Step D6, 2026-12-10):*
+- **[wealth-page.tsx](../../frontend/components/wealth-page.tsx):** what the person owns and owes, fed by `GET /wealth`.
+  - **Net worth:** the hero number, the change since the first comparable month, the parts (an unknown part says "Not known"), and a year's trend.
+  - **What you own** (bank and investments) and **what you owe** (loans and cards): stacked month-end columns. These are snapshots, so they aren't hatched as "so far", and a series with nothing in it is left out.
+  - **Investments:**
+    - stat tiles: worth, put in, gain, going in each month, in equity;
+    - a holdings table: value, cost, gain, and a sparkline of the year (hidden on phones), with the full month-by-month table behind it;
+    - the asset mix as ranked bars;
+    - monthly SIPs and transfers, and goals backed by a holding.
+  - **Honest states:** with no statements, the page says so and what would fill it in. With only a figure the person gave, that figure is shown and labelled as theirs.
+- **Later steps:** protection, debt and family will join this page in D7–D9.
 
 *Plan page (Phase D, Step D5, 2026-12-10):*
 - **[plan-page.tsx](../../frontend/components/plan-page.tsx):** one page to see and change the plan, fed by `GET /plan`.

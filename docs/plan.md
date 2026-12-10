@@ -232,8 +232,8 @@ and an AI that reasons over the whole picture.
   directly (chat stays an alternative way to make the same changes).
 
 #### Step D6 — Investments and net worth
-- [ ] Holdings, asset mix, net worth over time, and investments linked to goals.
-- [ ] The AI can answer questions like "prepay the loan or raise the SIP?" from the whole
+- [x] Holdings, asset mix, net worth over time, and investments linked to goals.
+- [x] The AI can answer questions like "prepay the loan or raise the SIP?" from the whole
   picture.
 
 #### Step D7 — Protection
@@ -599,3 +599,25 @@ One line per finished step: what was done, and what's open.
     ladder repeated it. It now says "no date set" and isn't judged either way.
   - **Totals:** 313 tests, local evals 51/51.
   - **Next:** D6, investments and net worth.
+- **2026-12-10** — Step D6 done.
+  - **Where it lives:** a new **Wealth** page, the sixth in the navigation, chosen by the user
+    over adding sections to Analysis or Plan. Protection, debt and family join it next.
+  - **`GET /v1/wealth`:** holdings with cost, gain, a year of values and their goal; the mix in
+    plain buckets; monthly SIPs; net worth by part.
+  - **Net-worth history now carries its parts each month,** so the page can show what's owned
+    and owed over the year.
+  - **Two chat tools:**
+    - `get_investments`.
+    - `prepay_or_invest`, which costs the loan on its own schedule and compares like for
+      like. It checks the card and the emergency fund first and leads with a bottom line
+      computed in code.
+  - **Real-model check (cheap profile):** before the bottom line, the model inverted D's
+    verdict ("prepay first" when the data said "cushion first") and showed the mix as raw
+    ratios. After it, all four answers were right: B card first, D cushion first, E's mix in
+    percent, B's unknown investments said plainly.
+  - **Checked in a real browser:** E (everything) and B (investments unknown, card and loan
+    debt), at computer and phone width.
+  - **Totals:** 329 tests, local evals 55/55.
+  - **Watch:** the test suite now takes about 4 minutes. Many tests each seed a year of data;
+    sharing seeded data across tests would cut that.
+  - **Next:** D7, protection.

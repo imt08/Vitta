@@ -138,6 +138,24 @@ The home screen's numbers, all computed in code from the same tools the agent us
 - **`insight`:** one, by priority: card interest last month, an unused subscription, a category up on the month before, a weekend spike (biggest category), one big spend.
 - **`asks`:** the chat question behind each card.
 
+#### `GET /wealth` *(Phase D, Step D6)*
+Investments and net worth ([wealth.py](../../backend/app/services/wealth.py)).
+
+- **`holdings`:** each holding with:
+  - its latest value, the amount put in (where the source gives it) and the gain;
+  - its source (CAS, broker, EPF passbook, bank) and as-of date;
+  - the goal it's for;
+  - twelve month-end values.
+- **`mix`:** value by bucket: equity, hybrid, debt and deposits, retirement (EPF, PPF, NPS), gold and other. `equity_share` matches the profile's.
+- **`flows`:** recurring SIPs and transfers into savings, as the median a month.
+- **`goal_links`:** goals backed by a holding.
+- **Net worth:**
+  - `net_worth_parts` are now, by part, with their basis. An unknown part is `null`.
+  - `history` is the profile's twelve months, each now carrying `bank_paise`, `investments_paise`, `cards_paise` and `loans_paise`. Each month's net worth is their sum.
+- **`investments_status`** is the coverage layer:
+  - `told` gives `told_estimate_paise` (the person's own total, with no invented breakdown);
+  - `missing` gives `investments_unlock`.
+
 #### Plan *(Phase D, Step D5)*
 The Plan page ([plan.py](../../backend/app/services/plan.py)). Every edit returns the whole plan, so knock-on effects show at once: a new target changes the budget's room and the next step.
 

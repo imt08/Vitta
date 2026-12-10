@@ -2,13 +2,16 @@ import uuid
 from datetime import date
 
 import pytest
+from httpx2 import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.agent.model import LocalAgentModel
 from app.agent.schemas import IntentKind
+from app.config import Settings
 from app.db.base import Base
 from app.db.models import Loan, User
 from app.domain.loans import emi
+from app.main import create_app
 from app.metrics.profile import financial_profile
 from app.seed.service import seed_user
 from app.services.wealth import build_wealth
@@ -191,3 +194,29 @@ async def test_the_local_model_routes_prepay_questions() -> None:
     )
     [call] = plan.value.calls
     assert call.name == "prepay_or_invest" and call.arguments == {"amount_rupees": 50_000}
+
+
+async def test_wealth_endpoint_for_the_development_user() -> None:
+    settings = Settings(
+        database_url="sqlite+aiosqlite:///:memory:",
+        qdrant_url="http://127.0.0.1:1",
+        dev_auth0_id="dev|wealth",
+    )
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        async with app.state.database.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        async with app.state.database.session_factory() as session:
+            user = User(auth0_id="dev|wealth", email="wealth-api@example.com")
+            session.add(user)
+            await session.flush()
+            await seed_user(session, user.id, "E", seed="wealth-api", as_of=date.today())
+            await session.commit()
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://testserver"
+        ) as client:
+            response = await client.get("/v1/wealth")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["investments_status"] == "present" and len(body["holdings"]) == 8
+    assert len(body["history"]) == 12

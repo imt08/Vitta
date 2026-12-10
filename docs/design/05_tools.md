@@ -187,6 +187,30 @@ Code: [app/metrics/](../../backend/app/metrics/).
 - **Presentation:** a metric shaped `{"unit": "paise", "value": n}` is formatted and grounded
   like any `*_paise` field.
 
+### `get_investments()` and `prepay_or_invest(amount_rupees?, loan?)` *(Phase D, Step D6)*
+
+Code: [decisions.py](../../backend/app/tools/decisions.py).
+
+- **`get_investments`:** holdings, gain, the mix and equity share as whole percentages,
+  monthly flows, linked goals, and the coverage status. For a missing layer it also says how
+  to complete it.
+- **`prepay_or_invest`:** weighs prepaying a loan against investing the same money.
+  - **Which loan:** the one named, or the highest-rate one.
+  - **How much:** the amount asked, otherwise a month of the savings target, capped at the
+    balance.
+  - **The prepay side** uses the loan's own schedule (same EMI, shorter loan): interest saved,
+    months saved, and `worth_at_horizon` (the money back plus the interest not paid). That
+    last figure is what to compare with the invest side, not interest saved alone.
+  - **The invest side** is a deposit at about 7% over the same term, and broad equity at about
+    8-12% only when the term is five years or more. These are stated assumptions, before tax.
+  - **Checks first:** a carried card balance gives `card_first`; an unfinished starter buffer
+    or emergency fund gives `emergency_first`.
+  - **Verdicts otherwise:** `no_interest` for a 0% loan, `prepay` at 10% or more, `invest`
+    below 7.5% over five years or more, `either` between. `no_loan` and `unknown` come from
+    the coverage map.
+  - **`bottom_line`:** one sentence computed in code that the answer leads with. Before it
+    existed, the cheap model inverted D's "cushion first" into "prepay first".
+
 ### `get_savings_priorities() → SavingsPriorities` *(Phase C, Step C5)*
 
 Code: [priorities.py](../../backend/app/tools/priorities.py).
