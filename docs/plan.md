@@ -237,7 +237,7 @@ and an AI that reasons over the whole picture.
   picture.
 
 #### Step D7 — Protection
-- [ ] Life cover against need, health cover per person (own, employer, parents), gaps, cost
+- [x] Life cover against need, health cover per person (own, employer, parents), gaps, cost
   per policy (where mixed policies show up as expensive), renewals and nominees.
 
 #### Step D8 — Debt details
@@ -621,3 +621,28 @@ One line per finished step: what was done, and what's open.
   - **Watch:** the test suite now takes about 4 minutes. Many tests each seed a year of data;
     sharing seeded data across tests would cut that.
   - **Next:** D7, protection.
+- **2026-12-11** — Step D7 done.
+  - **`GET /v1/protection`** and the `get_protection` chat tool:
+    - life cover against need (about 10× income plus loans, when anyone depends on the income);
+    - health cover per person (own, shared floater, employer-only, none, or unknown);
+    - each policy's cost per lakh of cover, with mixed policies flagged against the person's
+      own term cost;
+    - gaps most important first, renewals and nominees.
+  - **Page:** a protection section on the Wealth page, linked from the Plan page.
+  - **What it says for each sample person:**
+    - **E:** Lata (64) has no health cover; life cover is ₹1 crore short of the guide; the
+      endowment costs ₹9,600 per lakh of cover against ₹300 for her term policy; the
+      endowment has no nominee.
+    - **A and D:** health cover is employer-only.
+    - **C:** said they have no health insurance.
+    - **B:** policies are not known.
+  - **Fixed along the way:** B was first reported as "no health cover" when the truth is
+    "not known"; C's gap appeared twice.
+  - **Real-model check (cheap profile):** right on all three questions. The life-cover eval
+    now also accepts the answer's new wording, which compares cover with a rupee guide
+    rather than "10 times income".
+  - **Phone layout:** every page measured at 400px wide.
+  - **Disk:** the temp drive was full. The browser-check script had left 37 temporary
+    Chrome profiles (611 MB); they're deleted and the script now cleans up after itself.
+  - **Totals:** 335 tests, local evals 57/57.
+  - **Next:** D8, debt details.

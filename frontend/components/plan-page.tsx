@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 
 import { useAsk } from "@/components/app-shell";
@@ -564,7 +565,14 @@ function Protection({ plan }: { plan: Plan }) {
       title="Protection"
       ask="Is my insurance enough for my situation?"
       className="w-half"
-      aside={<Status tone={tone} label={label} />}
+      aside={
+        <span className="head-aside">
+          <Status tone={tone} label={label} />
+          <Link href="/wealth#protection" className="widget-link">
+            Details
+          </Link>
+        </span>
+      }
     >
       {protection.status === "missing" ? (
         <div className="widget-empty">

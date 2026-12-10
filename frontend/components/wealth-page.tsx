@@ -5,7 +5,8 @@ import { ReactNode, useEffect, useState } from "react";
 import { monthName, MonthColumns, TrendLine } from "@/components/analysis-charts";
 import { useAsk } from "@/components/app-shell";
 import { TableView } from "@/components/charts";
-import { getWealth, Wealth } from "@/lib/api";
+import { ProtectionSections } from "@/components/protection-sections";
+import { getProtection, getWealth, Protection, Wealth } from "@/lib/api";
 import { compactRupees, parseDay, rupees } from "@/lib/format";
 
 // Wealth: what the person owns and owes. Net worth now and over the year, by part; then
@@ -354,9 +355,14 @@ function Investments({ data }: { data: Wealth }) {
 
 export function WealthPage() {
   const [loaded, setLoaded] = useState<Loaded>(null);
+  // Loaded on its own, so a slow or failed protection read never holds up the rest.
+  const [protection, setProtection] = useState<Protection | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    getProtection()
+      .then((value) => !cancelled && setProtection(value))
+      .catch(() => undefined);
     getWealth()
       .then((data) => !cancelled && setLoaded({ data }))
       .catch(
@@ -390,6 +396,7 @@ export function WealthPage() {
           <NetWorth data={loaded.data} />
           <OwnOwe data={loaded.data} />
           <Investments data={loaded.data} />
+          {protection ? <ProtectionSections data={protection} /> : null}
         </div>
       )}
     </main>

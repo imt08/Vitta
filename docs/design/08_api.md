@@ -138,6 +138,26 @@ The home screen's numbers, all computed in code from the same tools the agent us
 - **`insight`:** one, by priority: card interest last month, an unused subscription, a category up on the month before, a weekend spike (biggest category), one big spend.
 - **`asks`:** the chat question behind each card.
 
+#### `GET /protection` *(Phase D, Step D7)*
+Insurance against need, person by person ([protection.py](../../backend/app/services/protection.py)). The guides are stated in `guides`.
+
+- **`life`:** cover against need.
+  - **Need:** about 10 × yearly income plus loans still owed, when anyone depends on the income.
+  - **Also returned:** the cover as a multiple of income, the gap, and who depends on it.
+  - **No dependents:** term cover isn't needed yet. Loans of ₹5 lakh or more are mentioned.
+- **`people`:** each household member's health cover, as one of:
+  - `own` (a family floater is marked `shared`);
+  - `employer_only`, with its amount;
+  - `none`;
+  - `unknown`, when no policies are shared. This is never reported as "no cover".
+- **`policies`:** each policy's yearly premium and `per_lakh_paise` (the premium for each ₹1 lakh of cover). `mixed` marks endowment, money-back and ULIP policies. Each also carries its nominee, renewal and maturity.
+- **`gaps`:** most important first, with severity `high`, `medium` or `low`.
+  - **Gaps it raises:** no health cover, employer-only cover, a life shortfall, a mixed policy's cost (compared with the person's own term cost per lakh), a missing nominee.
+  - **A mixed policy is never "stop it".** The advice is to check its surrender value first.
+  - **What the person told Vitta** ("I have no health insurance") is one gap, not two.
+- **`renewals`:** policies renewing in the next 90 days.
+- **`yearly_premiums_paise`:** premiums across all policies.
+
 #### `GET /wealth` *(Phase D, Step D6)*
 Investments and net worth ([wealth.py](../../backend/app/services/wealth.py)).
 

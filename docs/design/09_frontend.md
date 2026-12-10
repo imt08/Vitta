@@ -69,6 +69,19 @@ Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets 
   - **Reading them:** a hover or touch tooltip on every chart, and a "View as table" for each.
   - **Status** (good, warning, critical) always carries an icon and a label.
 
+*Protection on the Wealth page (Phase D, Step D7, 2026-12-11):*
+- **[protection-sections.tsx](../../frontend/components/protection-sections.tsx)** sits below investments, fed by `GET /protection`. It's loaded on its own, so it never holds up the rest of the page.
+  - **Verdict and gaps:** most important first, each with a severity chip.
+  - **Life cover:** a meter against the guide, with income, cover as years of income, loans, and who depends on it.
+  - **Health cover, person by person:** a status chip, own and employer amounts, and a note (for example, that a family floater is shared by several people).
+  - **Policies and what they cost:** cover, premium a year, and cost per ₹1 lakh as a bar, with chips for mixed policies and missing nominees.
+  - **Guides:** the guides behind each judgement are listed under the table.
+- **When nothing is known:** with no policies shared, the section shows the unlock text and the guides, and judges nothing.
+- **From the Plan page:** its protection card links here (`/wealth#protection`).
+- **Phone layout:** every page was checked for no sideways scroll at 400px.
+  - **The policy table** had kept its amounts on one line; it now wraps.
+  - **Every "View as table"** now scrolls inside its card. The holdings table's twelve month columns had widened the whole page.
+
 *Wealth page (Phase D, Step D6, 2026-12-10):*
 - **[wealth-page.tsx](../../frontend/components/wealth-page.tsx):** what the person owns and owes, fed by `GET /wealth`.
   - **Net worth:** the hero number, the change since the first comparable month, the parts (an unknown part says "Not known"), and a year's trend.

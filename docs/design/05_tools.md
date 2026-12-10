@@ -187,6 +187,10 @@ Code: [app/metrics/](../../backend/app/metrics/).
 - **Presentation:** a metric shaped `{"unit": "paise", "value": n}` is formatted and grounded
   like any `*_paise` field.
 
+### `get_protection()` *(Phase D, Step D7)*
+
+Returns the `GET /protection` view for chat: life cover against need, health cover person by person, each policy's cost per lakh of cover, gaps, renewals and nominees. Insurance questions are routed to it, both in the planner hint and by local keywords. It never names an insurer or a product to buy.
+
 ### `get_investments()` and `prepay_or_invest(amount_rupees?, loan?)` *(Phase D, Step D6)*
 
 Code: [decisions.py](../../backend/app/tools/decisions.py).

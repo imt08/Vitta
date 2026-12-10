@@ -694,3 +694,60 @@ export type Wealth = {
 export function getWealth(): Promise<Wealth> {
   return request<Wealth>("/wealth");
 }
+
+// GET /v1/protection: insurance against need, person by person.
+export type PolicyCost = {
+  id: string;
+  kind: string;
+  label: string;
+  insurer: string;
+  cover_paise: number;
+  yearly_premium_paise: number | null;
+  per_lakh_paise: number | null;
+  covers: string[];
+  employer_provided: boolean;
+  mixed: boolean;
+  nominee_set: boolean | null;
+  renewal_date: string | null;
+  maturity_date: string | null;
+};
+
+export type Protection = {
+  as_of: string;
+  status: string;
+  unlock: string | null;
+  met: boolean | null;
+  summary: string;
+  life: {
+    needed: boolean;
+    cover_paise: number | null;
+    yearly_income_paise: number | null;
+    multiple: number | null;
+    need_paise: number | null;
+    gap_paise: number | null;
+    loans_paise: number | null;
+    dependents: string[];
+    summary: string;
+  };
+  people: {
+    name: string;
+    relation: string;
+    age: number | null;
+    dependent: boolean;
+    own_paise: number;
+    shared: boolean;
+    employer_paise: number;
+    status: "own" | "employer_only" | "none" | "unknown";
+    note: string | null;
+  }[];
+  policies: PolicyCost[];
+  gaps: { key: string; severity: "high" | "medium" | "low"; title: string; detail: string }[];
+  yearly_premiums_paise: number | null;
+  renewals: PolicyCost[];
+  told_no_health: boolean;
+  guides: string[];
+};
+
+export function getProtection(): Promise<Protection> {
+  return request<Protection>("/protection");
+}
