@@ -102,6 +102,12 @@ class FailingModel(LocalAgentModel):
         return ModelResult("ok")
 
 
+# Building a turn's context (the financial profile) takes a few hundred milliseconds. The limit
+# must outlast it so the timeout lands while the model is "thinking": on the in-memory test
+# database, cancelling mid-query loses the database itself.
+SLOW_LIMIT = 2.0
+
+
 @pytest.fixture
 async def seeded() -> AsyncIterator[tuple[AsyncSession, User]]:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -152,7 +158,7 @@ async def test_provider_outage_becomes_an_honest_error_and_a_failed_turn(
 async def test_a_slow_turn_is_cut_off_and_marked_failed(
     seeded: tuple[AsyncSession, User],
 ) -> None:
-    service, conversation_id = await _run(seeded, FailingModel(delay=2.0), turn_limit=0.3)
+    service, conversation_id = await _run(seeded, FailingModel(delay=6.0), turn_limit=SLOW_LIMIT)
     with pytest.raises(TurnTimeoutError):
         await service.run_turn(conversation_id, "Can I afford ₹500?", idempotency_key=uuid.uuid4())
 
@@ -188,7 +194,7 @@ async def test_the_session_keeps_working_after_a_failed_turn(
     # eval harness then crashed with MissingGreenlet on the next attribute read.
     session, user = seeded
     user_id = user.id
-    service, conversation_id = await _run(seeded, FailingModel(delay=2.0), turn_limit=0.3)
+    service, conversation_id = await _run(seeded, FailingModel(delay=6.0), turn_limit=SLOW_LIMIT)
     with pytest.raises(TurnTimeoutError):
         await service.run_turn(conversation_id, "Can I afford ₹500?", idempotency_key=uuid.uuid4())
 

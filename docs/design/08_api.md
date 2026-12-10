@@ -138,6 +138,25 @@ The home screen's numbers, all computed in code from the same tools the agent us
 - **`insight`:** one, by priority: card interest last month, an unused subscription, a category up on the month before, a weekend spike (biggest category), one big spend.
 - **`asks`:** the chat question behind each card.
 
+#### `GET /analysis?months=3|6|12` *(Phase D, Step D4)*
+Every Analysis view, computed in code with no model call ([analysis.py](../../backend/app/services/analysis.py)). Any other `months` returns 422 `invalid_period`.
+
+- **`months`:** month by month.
+  - **Columns:** income, spending, saved and invested, savings rate, fixed against flexible, and net worth with what it covers.
+  - **Source:** the financial profile's history, so the figures match Home and the chat.
+  - **The month in progress** is flagged `partial` and has no savings rate.
+- **`categories`:** spending per category per month, largest first. Each also has the last complete month, the month before, and the change between them.
+- **`merchants`:** the top 10 by spending.
+- **`recurring`:** regular payments, with the median charge and a yearly figure.
+- **`calendar`** and **`weekdays`:** everyday (budgeted) spending, day by day and as weekday averages, plus `weekend_ratio`.
+- **`card`:** each statement in the period: what was paid against it (full, part, minimum, unpaid, or pending before its due date), utilisation, and the interest charged in the cycle after.
+- **`goals`.**
+- **`net_worth_parts`:** today's parts, with `null` where a part is unknown, never 0.
+- **`review`:** the last complete month against the six before it. It gives facts (income, spending, savings rate against usual, top costs, the biggest rise and fall over ₹500, card interest, net worth change) and plain sentences built from them in code.
+  - **Overspending:** spending more than came in is said as an amount ("You spent ₹1,516 more than came in"), not as a negative percentage.
+  - **"Usual":** a savings rate is compared with usual only when usual is above zero.
+- **`bank_missing`:** true when there's no bank data, so the page can say so instead of showing zeros.
+
 #### Transactions *(Phase D, Step D3)*
 The Transactions page ([transactions.py](../../backend/app/services/transactions.py)).
 

@@ -434,3 +434,91 @@ export function editTransaction(id: string, edit: TransactionEdit): Promise<Tran
 export function deleteTransaction(id: string): Promise<void> {
   return request<void>(`/transactions/${id}`, { method: "DELETE" });
 }
+
+// GET /v1/analysis?months=3|6|12: every Analysis view, computed in code.
+export type AnalysisMonth = {
+  month: string;
+  partial: boolean;
+  income_paise: number | null;
+  spending_paise: number | null;
+  invested_paise: number | null;
+  savings_rate: number | null;
+  fixed_paise: number | null;
+  flexible_paise: number | null;
+  net_worth_paise: number | null;
+  net_worth_covers: string[];
+};
+
+export type Analysis = {
+  as_of: string;
+  period: number;
+  months: AnalysisMonth[];
+  categories: {
+    key: string;
+    label: string;
+    group: string;
+    by_month: number[];
+    total_paise: number;
+    last_month_paise: number;
+    previous_month_paise: number;
+    change_paise: number;
+  }[];
+  merchants: {
+    name: string;
+    category_label: string;
+    total_paise: number;
+    count: number;
+    average_paise: number;
+  }[];
+  recurring: {
+    name: string;
+    category_label: string;
+    typical_paise: number;
+    count: number;
+    last_day: string;
+    yearly_paise: number;
+  }[];
+  calendar: { day: string; spent_paise: number }[];
+  weekdays: { weekday: number; label: string; average_paise: number }[];
+  weekend_ratio: number | null;
+  card: {
+    statement_date: string;
+    card_name: string;
+    statement_paise: number;
+    paid_paise: number;
+    paid_status: "full" | "part" | "minimum" | "unpaid" | "pending";
+    utilisation: number | null;
+    interest_paise: number;
+  }[];
+  card_limit_paise: number | null;
+  goals: {
+    description: string;
+    target_paise: number | null;
+    saved_paise: number;
+    needed_per_month_paise: number | null;
+    recent_monthly_paise: number;
+    target_date: string | null;
+    status: string;
+  }[];
+  net_worth_parts: [string, number | null][];
+  review: {
+    month: string;
+    income_paise: number;
+    spending_paise: number;
+    invested_paise: number;
+    savings_rate: number | null;
+    usual_savings_rate: number | null;
+    usual_spending_paise: number | null;
+    top_categories: { label: string; from_paise: number; to_paise: number }[];
+    biggest_rise: { label: string; from_paise: number; to_paise: number } | null;
+    biggest_fall: { label: string; from_paise: number; to_paise: number } | null;
+    card_interest_paise: number;
+    net_worth_change_paise: number | null;
+    highlights: string[];
+  } | null;
+  bank_missing: boolean;
+};
+
+export function getAnalysis(months: 3 | 6 | 12): Promise<Analysis> {
+  return request<Analysis>(`/analysis?months=${months}`);
+}

@@ -216,7 +216,7 @@ and an AI that reasons over the whole picture.
 - [x] Every page reflects edits immediately.
 
 #### Step D4 — Analysis page
-- [ ] A period selector, and these views:
+- [x] A period selector, and these views:
   - income against spending against savings, with savings rate;
   - categories over time, and month-on-month changes;
   - fixed against flexible;
@@ -225,7 +225,7 @@ and an AI that reasons over the whole picture.
   - credit card;
   - goals;
   - net worth.
-- [ ] A month-end review.
+- [x] A month-end review.
 
 #### Step D5 — Plan page
 - [ ] Budget, savings target, goals, protection, and where savings go next, all editable
@@ -563,3 +563,25 @@ One line per finished step: what was done, and what's open.
     withdrawals should become a move into Cash.
   - **Totals:** 290 tests, local evals 51/51.
   - **Next:** D4, the Analysis page.
+- **2026-12-10** — Step D4 done.
+  - **`GET /analysis`:** every view for 3, 6 or 12 months, computed in code.
+    - Totals, savings rate and net worth come from the profile's history, so they match Home
+      and chat.
+    - Everything else comes from one read of the period's transactions.
+  - **The page opens on the month-end review:** the last complete month against the six
+    before it, in facts and plain sentences built from them in code, with no model.
+  - **Then the trends:** money in and out, share kept, categories by month, merchants, what
+    changed, weekdays, fixed and everyday, net worth, a spending calendar, regular payments,
+    card statements and goals.
+  - **Honesty rules on this page:**
+    - The month in progress is hatched and says "so far".
+    - Unknown breaks a line instead of reading as zero.
+    - Overspending is said as an amount, not as "−2% kept".
+    - "Usual" is only a yardstick once there is a habit to compare with.
+  - **Fixes along the way:** labels lost their acronyms ("Loan emi"). One shared title helper
+    fixes them here, on the Transactions page and in the glance.
+  - **Checked:** in a real browser, at computer and phone width, for E (the whole picture). I
+    also read the numbers for all five sample people: A steady, B overspending with part-paid
+    cards, C saving more than usual, D early in their career, E's holiday month.
+  - **Totals:** 301 tests.
+  - **Next:** D5, the Plan page.

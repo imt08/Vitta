@@ -69,6 +69,31 @@ Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets 
   - **Reading them:** a hover or touch tooltip on every chart, and a "View as table" for each.
   - **Status** (good, warning, critical) always carries an icon and a label.
 
+*Analysis page (Phase D, Step D4, 2026-12-10):*
+- **[analysis-page.tsx](../../frontend/components/analysis-page.tsx):** 3, 6 or 12 months, fed by `GET /analysis`.
+  - **Opening section:** the last complete month's review: stat tiles and a few plain sentences.
+  - **Then:**
+    - money in and out by month, as grouped columns;
+    - share of income kept, as a line;
+    - where the money went, as a heat table of categories by month;
+    - where you spend most, as ranked bars;
+    - last month against the month before, as diverging bars;
+    - day of the week;
+    - fixed and everyday costs, as stacked columns;
+    - net worth, as a line with today's parts;
+    - a calendar heatmap of everyday spending;
+    - regular payments;
+    - credit card statements, each with whether it was paid in full;
+    - goals.
+- **Charts** ([analysis-charts.tsx](../../frontend/components/analysis-charts.tsx)) follow Home's system: thin columns with 2px gaps, 2px lines, round-number axis ticks, a legend for two series, a hover readout, and a table view behind each.
+  - **The month in progress** is hatched and labelled "so far", so it never reads as a complete month.
+  - **Unknown values** break the line instead of being drawn as zero.
+- **Colour:**
+  - **Heatmaps:** a one-hue green ramp in quantile bins, so one big holiday booking doesn't wash out every other day.
+  - **Changes:** diverging warm (more) and blue (less), with ▲/▼ and signed amounts so colour is never the only cue.
+  - **Status chips:** Home's icon-and-label `Status`, now shared from [status.tsx](../../frontend/components/status.tsx).
+- **Phone:** one column. The heat table and calendar scroll sideways inside their card, never the page.
+
 *Transactions page (Phase D, Step D3, 2026-12-07):*
 - **[transactions-page.tsx](../../frontend/components/transactions-page.tsx):** one month at a time, grouped by day.
   - **Controls:** a month stepper, a search that looks across every month, category and account filters, and an in/out switch.
