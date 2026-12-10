@@ -75,6 +75,11 @@ class MonthPoint(BaseModel):
     savings_rate: float | None
     net_worth_paise: int | None
     net_worth_covers: list[str]
+    # The parts of net worth at the month end; None where that part isn't known.
+    bank_paise: int | None = None
+    investments_paise: int | None = None
+    cards_paise: int | None = None  # owed, positive
+    loans_paise: int | None = None  # owed, positive
 
 
 class FinancialProfile(BaseModel):
@@ -581,10 +586,12 @@ async def _history(
         income, spent, invested, _ = totals[month]
         covers: list[str] = []
         net: int | None = None
+        parts: dict[str, int] = {}
         if end in liquid:
-            net, covers = liquid[end], ["bank accounts"]
+            parts["bank"] = liquid[end]
+            covers = ["bank accounts"]
             if holdings:
-                net += sum(
+                parts["investments"] = sum(
                     max(
                         (v for v in values[h.id] if v.as_of <= end), key=lambda v: v.as_of
                     ).value_paise
@@ -593,9 +600,10 @@ async def _history(
                 )
                 covers.append("investments")
             if end in cards:
-                net -= cards[end]
+                parts["cards"] = cards[end]
                 covers.append("credit cards")
             if loans:
+                owed = 0
                 for loan in loans:
                     if (
                         loan.start_date
@@ -608,13 +616,20 @@ async def _history(
                             - loan.start_date.month
                         )
                         if paid >= 0:
-                            net -= outstanding(
+                            owed += outstanding(
                                 loan.principal_paise,
                                 loan.interest_rate_bps / 10_000,
                                 loan.tenure_months,
                                 paid,
                             )
+                parts["loans"] = owed
                 covers.append("loans")
+            net = (
+                parts["bank"]
+                + parts.get("investments", 0)
+                - parts.get("cards", 0)
+                - parts.get("loans", 0)
+            )
         partial = end == today and month == today.replace(day=1)
         points.append(
             MonthPoint(
@@ -627,6 +642,10 @@ async def _history(
                 savings_rate=_ratio(income - spent, income) if income and not partial else None,
                 net_worth_paise=net,
                 net_worth_covers=covers,
+                bank_paise=parts.get("bank"),
+                investments_paise=parts.get("investments"),
+                cards_paise=parts.get("cards"),
+                loans_paise=parts.get("loans"),
             )
         )
     await _store_snapshots(user_id, session, points, today)

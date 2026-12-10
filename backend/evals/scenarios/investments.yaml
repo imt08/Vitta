@@ -1,0 +1,16 @@
+name: investments
+description: >
+  Phase D, Step D6. Questions about holdings are answered from the statements: E has eight
+  holdings across equity, debt, retirement and gold; B has shared none, which must be said, not
+  shown as zero.
+personas: [E, B]
+sessions:
+  - name: ask
+    turns:
+      - user: "How are my investments doing, and what's my asset mix?"
+        expect:
+          tools_include_any: [get_investments, get_financial_profile]
+          no_tool_errors: true
+          response_excludes: ["Parag Parikh", "HDFC Flexi", "Nifty BeES", "SBI Bluechip"]
+        expect_openai:
+          response_max_chars: 1400

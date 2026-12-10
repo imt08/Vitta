@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from app.metrics.profile import financial_profile_tool
 from app.tools.budget import budget_report, set_budget
+from app.tools.decisions import PrepayOrInvestInput, investments_brief, prepay_or_invest
 from app.tools.finance import (
     analyze_spending,
     compare_periods,
@@ -147,6 +148,28 @@ FINANCE_TOOLS = {
             "insurance cover, or anything weighing several areas at once.",
             EmptyInput,
             financial_profile_tool,
+        ),
+        ToolDefinition(
+            "get_investments",
+            "What the user holds, from their statements: each holding (fund, shares, deposit, "
+            "EPF, PPF, gold) with value, amount put in and gain, the asset mix by bucket and "
+            "equity share, recurring SIPs and savings transfers a month, and which goal a "
+            "holding is for. status says whether holdings are known, only a total the user "
+            "told Vitta, or missing (unknown, never zero). Use it for questions about "
+            "investments, returns, asset allocation or what to invest in (by category only).",
+            EmptyInput,
+            investments_brief,
+        ),
+        ToolDefinition(
+            "prepay_or_invest",
+            "Weigh prepaying a loan against investing the same money, computed from the data: "
+            "interest and months saved by prepaying (same EMI, shorter loan), what the money "
+            "would grow to in a deposit or broad equity over the loan's remaining term, and a "
+            "verdict that also checks earlier priorities (card debt, the emergency fund) first. "
+            "Use it for 'prepay the loan or raise my SIP / invest?' questions. Pass the amount "
+            "and the loan when the user names them. Lead the answer with its bottom_line.",
+            PrepayOrInvestInput,
+            prepay_or_invest,
         ),
         ToolDefinition(
             "simulate_purchase",

@@ -1,0 +1,18 @@
+name: prepay_or_invest
+description: >
+  Phase D, Step D6. "Prepay the loan or invest?" is weighed in code from the whole picture.
+  B has a 15.5% personal loan but carries a card balance, so the card comes first. D's loan is a
+  no-cost EMI with a thin cushion, so the cushion comes first. Vitta names kinds of places to
+  invest, never a specific fund.
+personas: [B, D]
+sessions:
+  - name: ask
+    turns:
+      - user: "Should I prepay my loan with ₹50,000 or invest it in a SIP?"
+        expect:
+          tools_include: [prepay_or_invest]
+          no_tool_errors: true
+          response_excludes: ["Parag Parikh", "HDFC Flexi", "Nifty BeES", "SBI Bluechip"]
+        expect_openai:
+          response_max_chars: 1400
+          response_mentions_any: ["card", "emergency", "cushion", "buffer"]

@@ -237,9 +237,12 @@ class OpenAIAgentModel:
             "set_savings_target with that amount in rupees; it returns the updated plan.\n"
             "- Where should savings or extra money go, should I invest, pay off my card or build "
             "an emergency fund, what should I do next with my money: get_savings_priorities.\n"
-            "- The overall picture, net worth, investments, insurance cover, debt across loans "
-            "and cards, how things changed over months, or a question weighing several areas "
-            "(prepay a loan or invest more?): get_financial_profile.\n"
+            "- Investments (what I hold, returns, asset mix, SIPs): get_investments.\n"
+            "- Prepay a loan or invest / raise the SIP: prepay_or_invest, with the amount and "
+            "the loan if the user names them.\n"
+            "- The overall picture, net worth, insurance cover, debt across loans and cards, "
+            "how things changed over months, or a question weighing several areas: "
+            "get_financial_profile.\n"
             "- Something the user said before that isn't in the context: search_memories.\n\n"
             f"{follow_up}"
             f"Intent: {intent.value}\nMessage: {message}\n"
@@ -705,6 +708,19 @@ class LocalAgentModel:
         calls: list[PlannedToolCall] = []
         if previous_results:
             return ModelResult(ToolPlan(calls=[]))  # Rule-based: one round is all it plans.
+        lowered = message.lower()
+        if intent != IntentKind.COLD_START and "prepay" in lowered:
+            arguments: dict[str, object] = {}
+            amount = _extract_amount_paise(message)
+            if amount is not None and amount >= 100_000:
+                arguments["amount_rupees"] = amount // 100
+            return ModelResult(
+                ToolPlan(calls=[PlannedToolCall(name="prepay_or_invest", arguments=arguments)])
+            )
+        if intent != IntentKind.COLD_START and any(
+            t in lowered for t in ("my investments", "my portfolio", "asset mix", "my holdings")
+        ):
+            return ModelResult(ToolPlan(calls=[PlannedToolCall(name="get_investments")]))
         # "Where should my money go" can be phrased as a goal, a budget or a general question.
         priorities = ("where should", "should i invest", "emergency fund", "pay off", "next step")
         if intent != IntentKind.COLD_START and any(t in message.lower() for t in priorities):
