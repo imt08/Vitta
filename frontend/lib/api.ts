@@ -233,7 +233,7 @@ export type Glance = {
     progress_paise: number | null;
     target_date: string | null;
     needed_per_month_paise: number | null;
-    status: "on_track" | "behind" | "done" | "no_target";
+    status: "on_track" | "behind" | "done" | "no_target" | "no_date";
   }[];
   budget: {
     status: "proposed" | "active";
@@ -521,4 +521,129 @@ export type Analysis = {
 
 export function getAnalysis(months: 3 | 6 | 12): Promise<Analysis> {
   return request<Analysis>(`/analysis?months=${months}`);
+}
+
+// The Plan page (GET /v1/plan and its edits). Every edit returns the whole plan again.
+export type GoalProgress = {
+  goal_id: string;
+  description: string;
+  target_amount_paise: number | null;
+  target_date: string | null;
+  saved_paise: number;
+  remaining_paise: number | null;
+  months_left: number | null;
+  needed_per_month_paise: number | null;
+  recent_monthly_paise: number;
+  status: "on_track" | "behind" | "done" | "no_target" | "no_date";
+};
+
+export type Plan = {
+  as_of: string;
+  budget: {
+    status: "proposed" | "active";
+    month: string;
+    days_left_in_month: number;
+    typical_income_paise: number;
+    typical_fixed_costs_paise: number;
+    savings_set_aside_paise: number;
+    room_for_flexible_paise: number;
+    total_budget_paise: number;
+    lines: {
+      envelope: string;
+      label: string;
+      budget_paise: number;
+      typical_month_paise: number;
+      spent_this_month_paise: number;
+      used_pct: number;
+      on_pace_for_paise: number | null;
+      status: "ok" | "watch" | "over";
+      source: "proposed" | "user";
+    }[];
+    warnings: string[];
+    notes: string[];
+  };
+  savings: {
+    monthly_target_paise: number;
+    target_source: "user" | "suggested";
+    typical_income_paise: number;
+    saved_this_month_paise: number;
+    typical_monthly_saving_paise: number;
+    still_to_save_this_month_paise: number;
+    goals_need_per_month_paise: number;
+    target_covers_goals: boolean;
+    notes: string[];
+  };
+  goals: GoalProgress[];
+  finished_goals: GoalProgress[];
+  priorities: {
+    monthly_essentials_paise: number;
+    liquid_savings_paise: number;
+    months_covered: number;
+    emergency_target_months: number;
+    emergency_gap_paise: number;
+    card_balance_carried_paise: number;
+    monthly_investing_paise: number;
+    monthly_savings_target_paise: number;
+    steps: {
+      key: string;
+      title: string;
+      status: "done" | "now" | "later" | "check";
+      summary: string;
+      why: string;
+    }[];
+    next_step: string | null;
+  };
+  protection: {
+    assessment: { area: string; met: boolean | null; summary: string };
+    policies: {
+      id: string;
+      kind: string;
+      insurer: string;
+      cover_paise: number;
+      premium_paise: number | null;
+      premium_frequency: string | null;
+      renewal_date: string | null;
+      employer_provided: boolean;
+      nominee_set: boolean | null;
+      covers: string[];
+    }[];
+    status: string;
+    unlock: string | null;
+  };
+};
+
+export function getPlan(): Promise<Plan> {
+  return request<Plan>("/plan");
+}
+
+export function savePlanBudget(lines: { envelope: string; amount_paise: number }[]): Promise<Plan> {
+  return request<Plan>("/plan/budget", { method: "PUT", body: JSON.stringify({ lines }) });
+}
+
+export function resetPlanBudget(): Promise<Plan> {
+  return request<Plan>("/plan/budget", { method: "DELETE" });
+}
+
+export function savePlanSavingsTarget(amount_paise: number | null): Promise<Plan> {
+  return request<Plan>("/plan/savings-target", {
+    method: "PUT",
+    body: JSON.stringify({ amount_paise }),
+  });
+}
+
+export type GoalInput = {
+  description?: string;
+  target_paise?: number | null;
+  target_date?: string | null;
+  clear_target_date?: boolean;
+  saved_paise?: number | null;
+  status?: "active" | "completed" | "abandoned";
+};
+
+export function addPlanGoal(goal: GoalInput & { description: string }): Promise<Plan> {
+  return request<Plan>("/plan/goals", { method: "POST", body: JSON.stringify(goal) });
+}
+
+export function editPlanGoal(goalId: string, edit: GoalInput): Promise<Plan> {
+  return request<Plan>(`/plan/goals/${goalId}`, { method: "PATCH", body: JSON.stringify(edit) });
 }

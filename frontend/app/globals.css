@@ -1352,16 +1352,6 @@ a {
   background: linear-gradient(160deg, #f3f7f0, var(--surface) 60%);
 }
 
-.coming-next {
-  max-width: 680px;
-  font-size: 16px;
-  line-height: 1.6;
-}
-
-.coming-next p {
-  margin: 0;
-}
-
 /* Hero: the one number to read first */
 
 .hero-number {
@@ -2929,5 +2919,278 @@ li.excluded .txn-row .item-amount {
 
   .heat-table tbody th {
     min-width: 120px;
+  }
+}
+
+/* ======================================================================================
+   Plan (Phase D, Step D5)
+   ====================================================================================== */
+
+.link-button {
+  padding: 0;
+  border: 0;
+  color: var(--forest);
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rupee-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.rupee-input:focus-within {
+  border-color: rgba(33, 76, 59, 0.6);
+  outline: 2px solid rgba(33, 76, 59, 0.15);
+}
+
+.rupee-input input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.form-grid .rupee-input {
+  width: 100%;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.inline-form .rupee-input {
+  flex: 1 1 140px;
+}
+
+/* The priority ladder */
+
+.ladder {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-step {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: #faf7f0;
+}
+
+.ladder-step.now {
+  border-color: rgba(33, 76, 59, 0.45);
+  background: linear-gradient(160deg, #eef5ee, var(--surface) 70%);
+}
+
+.ladder-step.done {
+  background: var(--surface);
+}
+
+.ladder-index {
+  display: grid;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--forest);
+  background: var(--sage);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.ladder-step.now .ladder-index {
+  color: #fff;
+  background: var(--forest);
+}
+
+.ladder-body {
+  min-width: 0;
+}
+
+.ladder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+.ladder-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+}
+
+.ladder-body p {
+  margin: 6px 0;
+  color: #4f5a54;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ladder-body p.ladder-why {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Savings target */
+
+.plan-meter {
+  margin: 14px 0 0;
+}
+
+/* Budget */
+
+.room-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #faf7f0;
+}
+
+.room-row dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.room-row dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.room-row .room-total dd {
+  color: var(--forest);
+  font-weight: 800;
+}
+
+.budget-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-table th,
+.budget-table td {
+  padding: 7px 8px 7px 0;
+  border-bottom: 1px solid var(--hairline);
+  text-align: right;
+}
+
+.budget-table th:first-child {
+  text-align: left;
+}
+
+.budget-table thead th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.budget-table tbody th {
+  font-weight: 700;
+}
+
+.budget-table tbody th .status-chip {
+  margin-left: 8px;
+}
+
+.budget-table td:last-child {
+  width: 150px;
+  padding-right: 0;
+}
+
+.budget-table .rupee-input {
+  width: 100%;
+}
+
+.budget-table tfoot th,
+.budget-table tfoot td {
+  border-bottom: 0;
+  font-weight: 800;
+}
+
+.budget-table td.over-room {
+  color: var(--critical);
+}
+
+/* Goals */
+
+.goal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.goal-form {
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: #faf7f0;
+}
+
+.goal-form .form-grid {
+  margin-top: 0;
+}
+
+.finished-goals {
+  margin-top: 8px;
+}
+
+/* Protection */
+
+.policy-list .item-name .status-chip {
+  margin-top: 3px;
+}
+
+@media (max-width: 699px) {
+  .room-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .budget-table th:nth-child(2),
+  .budget-table td:nth-child(2) {
+    display: none;
+  }
+
+  .budget-table td:last-child {
+    width: 120px;
   }
 }

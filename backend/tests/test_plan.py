@@ -131,6 +131,10 @@ async def test_goals_can_be_added_changed_reached_and_set_aside(session_factory)
         [bike] = [g for g in plan.goals if g.goal_id == goal_id]
         assert bike.description == "Royal Enfield" and bike.target_amount_paise == 20_000_000
         assert bike.target_date is None
+        # Without a date there's no pace to judge, so it isn't "behind".
+        assert bike.status == "no_date"
+        goals_step = next(s for s in plan.priorities.steps if s.key == "goals")
+        assert "no date set" in goals_step.summary and "behind" not in goals_step.summary
 
         await edit_goal(
             user_id, goal_id, GoalEdit(status=GoalStatus.COMPLETED), session, as_of=AS_OF

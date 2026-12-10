@@ -138,6 +138,23 @@ The home screen's numbers, all computed in code from the same tools the agent us
 - **`insight`:** one, by priority: card interest last month, an unused subscription, a category up on the month before, a weekend spike (biggest category), one big spend.
 - **`asks`:** the chat question behind each card.
 
+#### Plan *(Phase D, Step D5)*
+The Plan page ([plan.py](../../backend/app/services/plan.py)). Every edit returns the whole plan, so knock-on effects show at once: a new target changes the budget's room and the next step.
+
+- **`GET /plan`** returns:
+  - the budget report and the savings plan;
+  - active goals, plus finished ones (reached or set aside);
+  - the priority ladder;
+  - protection: the code's verdict, each policy with the household members it covers, and the coverage unlock when policies are missing.
+- **The same functions as chat.** Edits go through the functions the chat's tools call, so "set my food budget to ₹8,000" in chat and the same edit here are one change:
+  - **`PUT /plan/budget`** `{lines: [{envelope, amount_paise}]}` uses `set_budget`. The first save keeps the suggestion with these changes. An unknown envelope returns 422.
+  - **`DELETE /plan/budget`** goes back to the suggestion, worked out afresh.
+  - **`PUT /plan/savings-target`** `{amount_paise}` uses `set_savings_target`; `null` goes back to the suggestion (20% of usual income).
+  - **`POST /plan/goals`** and **`PATCH /plan/goals/{id}`** use the goal repository.
+    - **Fields:** description, target, date, `clear_target_date`, `saved_paise`, and `status`. `completed` or `abandoned` takes a goal off the plan; `active` brings it back. An unknown goal returns 404.
+    - **`saved_paise` is the total saved so far.** The starting amount is set so that the transfers Vitta matched still count.
+- **Goal status `no_date`:** a goal with an amount but no date can't be on track or behind. The ladder and the `goals_on_track` metric judge only goals that can be judged.
+
 #### `GET /analysis?months=3|6|12` *(Phase D, Step D4)*
 Every Analysis view, computed in code with no model call ([analysis.py](../../backend/app/services/analysis.py)). Any other `months` returns 422 `invalid_period`.
 

@@ -167,9 +167,11 @@ async def goal_progress(
             else None
         )
         if target is None:
-            status: Literal["on_track", "behind", "done", "no_target"] = "no_target"
+            status: Literal["on_track", "behind", "done", "no_target", "no_date"] = "no_target"
         elif remaining == 0:
             status = "done"
+        elif needed is None:
+            status = "no_date"
         elif needed is not None and recent >= needed * 0.95:
             status = "on_track"
         else:

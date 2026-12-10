@@ -228,7 +228,7 @@ and an AI that reasons over the whole picture.
 - [x] A month-end review.
 
 #### Step D5 — Plan page
-- [ ] Budget, savings target, goals, protection, and where savings go next, all editable
+- [x] Budget, savings target, goals, protection, and where savings go next, all editable
   directly (chat stays an alternative way to make the same changes).
 
 #### Step D6 — Investments and net worth
@@ -585,3 +585,17 @@ One line per finished step: what was done, and what's open.
     cards, C saving more than usual, D early in their career, E's holiday month.
   - **Totals:** 301 tests.
   - **Next:** D5, the Plan page.
+- **2026-12-10** — Step D5 done.
+  - **`/v1/plan`:** reads the budget, savings target, goals, priority ladder and protection.
+  - **Edits use chat's own functions** (`set_budget`, `set_savings_target`, the goal
+    repository), so the page and chat change the same things the same way. Each save returns
+    the whole plan.
+  - **Page:** the ladder; the target with progress; the budget table with the room for
+    everyday spending; goals (add, edit, reached, set aside, bring back); policies and who
+    they cover.
+  - **Checked in a real browser:** set A's food budget to ₹8,000, a ₹60,000 target and a
+    "New bike" goal. Home then showed all three.
+  - **Fixed along the way:** a goal with an amount but no date was marked "behind", and the
+    ladder repeated it. It now says "no date set" and isn't judged either way.
+  - **Totals:** 313 tests, local evals 51/51.
+  - **Next:** D6, investments and net worth.

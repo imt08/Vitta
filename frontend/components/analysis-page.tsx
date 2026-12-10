@@ -14,7 +14,7 @@ import {
 } from "@/components/analysis-charts";
 import { useAsk } from "@/components/app-shell";
 import { Meter } from "@/components/charts";
-import { Status, Tone } from "@/components/status";
+import { goalStatus, Status, Tone } from "@/components/status";
 import { Analysis, getAnalysis } from "@/lib/api";
 import { compactRupees, parseDay, rupees } from "@/lib/format";
 
@@ -398,14 +398,7 @@ function Goals({ data }: { data: Analysis }) {
       {data.goals.length ? (
         <ul className="meter-list">
           {data.goals.map((g) => {
-            const [tone, label]: [Tone, string] =
-              g.status === "done"
-                ? ["good", "Reached"]
-                : g.status === "on_track"
-                  ? ["good", "On track"]
-                  : g.status === "behind"
-                    ? ["warning", "Behind"]
-                    : ["neutral", "No amount"];
+            const [tone, label] = goalStatus(g.status);
             return (
               <li key={g.description}>
                 <span className="meter-head">

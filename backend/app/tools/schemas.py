@@ -328,7 +328,8 @@ class GoalProgressView(ToolModel):
     months_left: int | None
     needed_per_month_paise: int | None
     recent_monthly_paise: int  # matched transfers per month, last three months on average
-    status: Literal["on_track", "behind", "done", "no_target"]
+    # no_date: an amount but no date, so there is no pace to be on track or behind against.
+    status: Literal["on_track", "behind", "done", "no_target", "no_date"]
 
 
 class SavingsPlan(ToolModel):

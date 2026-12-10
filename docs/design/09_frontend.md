@@ -69,6 +69,17 @@ Next.js + Auth0, a chat UI, a dev inspector. The minimum-viable shell that lets 
   - **Reading them:** a hover or touch tooltip on every chart, and a "View as table" for each.
   - **Status** (good, warning, critical) always carries an icon and a label.
 
+*Plan page (Phase D, Step D5, 2026-12-10):*
+- **[plan-page.tsx](../../frontend/components/plan-page.tsx):** one page to see and change the plan, fed by `GET /plan`.
+  - **Where your savings go next:** the priority ladder, with each step's status, what the data shows, and "Why here?".
+  - **Monthly savings target:** set your own, or go back to Vitta's suggestion. It shows progress this month, the usual monthly saving, and what goals need.
+  - **Budget:** an editable table. Above it, the room for everyday spending (usual income − fixed costs − set aside to save). The total turns red if it goes beyond that room. You can save, undo edits, or go back to Vitta's suggestion.
+  - **Goals:** add, edit (name, amount, month, saved so far), mark reached, set aside, or bring back.
+  - **Protection:** the verdict, and each policy with who it covers, its premium, renewal and a missing nominee.
+- **Saving:** each save replaces the page's plan with the server's answer. The budget editor remounts when the saved budget changes, so its inputs start from what was saved.
+- **Shared pieces:** goal labels come from `goalStatus` in [status.tsx](../../frontend/components/status.tsx), shared by Home, Analysis and Plan.
+- **Removed:** the "coming next" placeholder, since every page is now built.
+
 *Analysis page (Phase D, Step D4, 2026-12-10):*
 - **[analysis-page.tsx](../../frontend/components/analysis-page.tsx):** 3, 6 or 12 months, fed by `GET /analysis`.
   - **Opening section:** the last complete month's review: stat tiles and a few plain sentences.

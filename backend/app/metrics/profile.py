@@ -541,8 +541,12 @@ async def financial_profile(
             "goals",
             "Goals on track",
             "ratio",
-            _ratio(sum(1 for g in goals if g.status in ("on_track", "done")), len(goals))
-            if goals
+            # Goals without an amount or a date can't be judged either way.
+            _ratio(
+                sum(1 for g in goals if g.status in ("on_track", "done")),
+                sum(1 for g in goals if g.status in ("on_track", "done", "behind")),
+            )
+            if any(g.status in ("on_track", "done", "behind") for g in goals)
             else None,
             Basis.DATA,
             note=None if goals else "No goals set yet.",

@@ -5,7 +5,7 @@ import { ReactNode, useEffect, useState } from "react";
 
 import { useAsk } from "@/components/app-shell";
 import { Meter, PaceChart, WeekBars } from "@/components/charts";
-import { Status, Tone } from "@/components/status";
+import { goalStatus, Status, Tone } from "@/components/status";
 import { Dashboard, DaySummary, getDashboard, getSummary } from "@/lib/api";
 import { dayLabel, daysBetween, dueLabel, greeting, rupees } from "@/lib/format";
 
@@ -452,14 +452,7 @@ function SavingsGoals({ data }: { data: Dashboard }) {
         <ul className="meter-list">
           {glance.goals.map((goal) => {
             const by = goal.target_date ? ` by ${monthYear.format(new Date(goal.target_date))}` : "";
-            const [tone, label]: [Tone, string] =
-              goal.status === "done"
-                ? ["good", "Reached"]
-                : goal.status === "on_track"
-                  ? ["good", "On track"]
-                  : goal.status === "behind"
-                    ? ["warning", "Behind"]
-                    : ["neutral", "No amount"];
+            const [tone, label] = goalStatus(goal.status);
             return (
               <li key={goal.goal_id}>
                 <span className="meter-head">

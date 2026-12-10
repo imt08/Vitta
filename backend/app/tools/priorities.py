@@ -44,6 +44,13 @@ STARTER_CAP_PAISE = 3_000_000  # ₹30,000: a starter buffer is small on purpose
 EMERGENCY_MONTHS = 3
 EMERGENCY_MONTHS_IRREGULAR = 6
 INVESTING_SHARE = 0.10
+GOAL_STATUS_WORDS = {
+    "on_track": "on track",
+    "behind": "behind",
+    "done": "reached",
+    "no_target": "no amount set",
+    "no_date": "no date set",
+}
 NOT_ESSENTIAL = SAVINGS_CATEGORIES | {"card_interest_fees", "fees_charges"}
 ESSENTIAL_FLEXIBLE = (
     ENVELOPE_BY_KEY["groceries"].categories | ENVELOPE_BY_KEY["transport"].categories
@@ -107,6 +114,7 @@ async def savings_priorities(
     carried = sum(due.total_due_paise for due in dues) if interest > 0 else 0
 
     goals = await goal_progress(user_id, session, today)
+    judged = [goal for goal in goals if goal.status in ("on_track", "behind", "done")]
 
     def money(paise: int) -> str:
         return format_inr_whole(paise)
@@ -172,8 +180,9 @@ async def savings_priorities(
         (
             "goals",
             "Goals on track",
-            all(goal.status in ("on_track", "done") for goal in goals) if goals else None,
-            "; ".join(f"{goal.description}: {goal.status.replace('_', ' ')}" for goal in goals)
+            # Only goals with an amount and a date can be on track or behind.
+            all(goal.status in ("on_track", "done") for goal in judged) if judged else None,
+            "; ".join(f"{goal.description}: {GOAL_STATUS_WORDS[goal.status]}" for goal in goals)
             + "."
             if goals
             else "No goals set yet.",

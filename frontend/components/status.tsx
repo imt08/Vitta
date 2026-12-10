@@ -24,3 +24,16 @@ export function Status({ tone, label }: { tone: Tone; label: string }) {
     </span>
   );
 }
+
+// A goal's status as words. Only a goal with an amount and a date can be on track or behind.
+const GOAL_STATUS: Record<string, [Tone, string]> = {
+  done: ["good", "Reached"],
+  on_track: ["good", "On track"],
+  behind: ["warning", "Behind"],
+  no_target: ["neutral", "No amount yet"],
+  no_date: ["neutral", "No date set"],
+};
+
+export function goalStatus(status: string): [Tone, string] {
+  return GOAL_STATUS[status] ?? ["neutral", status];
+}
