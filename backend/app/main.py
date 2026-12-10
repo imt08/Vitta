@@ -15,6 +15,7 @@ from app.api.dashboard import router as dashboard_router
 from app.api.errors import APIError
 from app.api.glance import router as glance_router
 from app.api.meta import router as meta_router
+from app.api.plan import router as plan_router
 from app.api.profile import router as profile_router
 from app.api.summary import router as summary_router
 from app.api.transactions import router as transactions_router
@@ -105,6 +106,7 @@ def create_app(settings: Settings | None = None, tuning: Tuning = TUNING) -> Fas
     app.include_router(glance_router, prefix="/v1")
     app.include_router(dashboard_router, prefix="/v1")
     app.include_router(analysis_router, prefix="/v1")
+    app.include_router(plan_router, prefix="/v1")
     app.include_router(profile_router, prefix="/v1")
     app.include_router(summary_router, prefix="/v1")
     app.include_router(transactions_router, prefix="/v1")
