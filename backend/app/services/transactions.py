@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.presentation import category_label
+from app.agent.presentation import category_title
 from app.db.models import Account, CategoryRule, MetricSnapshot, Transaction, TransactionSource
 from app.db.visibility import INCLUDE_EXCLUDED
 from app.domain.categories import CATEGORIES, CATEGORY_GROUPS
@@ -191,7 +191,7 @@ def _item(row: Transaction, accounts: dict[uuid.UUID, Account]) -> TransactionIt
         merchant=row.merchant,
         amount_paise=row.amount_paise,
         category=category,
-        category_label=category_label(category).capitalize(),
+        category_label=category_title(category),
         account_id=row.account_id,
         account_name=account.name if account else "Account",
         channel=row.channel,
@@ -214,7 +214,7 @@ async def _accounts(user_id: uuid.UUID, session: AsyncSession) -> dict[uuid.UUID
 
 def _categories() -> list[CategoryOption]:
     return [
-        CategoryOption(key=code, label=category_label(code).capitalize(), group=group)
+        CategoryOption(key=code, label=category_title(code), group=group)
         for group, codes in CATEGORY_GROUPS
         for code in codes
     ]

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.agent.graph import AgentGraphRunner
 from app.agent.model import LocalAgentModel, OpenAIAgentModel
+from app.api.analysis import router as analysis_router
 from app.api.auth import router as auth_router
 from app.api.conversations import router as conversations_router
 from app.api.dashboard import router as dashboard_router
@@ -103,6 +104,7 @@ def create_app(settings: Settings | None = None, tuning: Tuning = TUNING) -> Fas
     app.include_router(conversations_router, prefix="/v1")
     app.include_router(glance_router, prefix="/v1")
     app.include_router(dashboard_router, prefix="/v1")
+    app.include_router(analysis_router, prefix="/v1")
     app.include_router(profile_router, prefix="/v1")
     app.include_router(summary_router, prefix="/v1")
     app.include_router(transactions_router, prefix="/v1")

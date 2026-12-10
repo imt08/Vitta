@@ -38,6 +38,12 @@ def category_label(code: str) -> str:
     return CATEGORY_LABELS.get(code, code.replace("_", " "))
 
 
+def category_title(code: str) -> str:
+    """The label as a heading: first letter up, acronyms kept ("Loan EMI", not "Loan emi")."""
+    label = category_label(code)
+    return label[:1].upper() + label[1:]
+
+
 _EMPHASIS = re.compile(r"\*\*|__")
 _LINE_MARKUP = re.compile(r"^[ \t]*(?:#{1,6}[ \t]+|[-*•][ \t]+)", re.MULTILINE)
 _BLANK_LINES = re.compile(r"\n[ \t]*\n(?:[ \t]*\n)+")

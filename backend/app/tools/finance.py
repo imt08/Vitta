@@ -45,6 +45,8 @@ from app.tools.schemas import (
 
 # Paying a card bill moves money between the user's own accounts; it is not spending.
 CARD_PAYMENT_CATEGORY = "credit_card_payment"
+# Interest, late fees and their GST, charged on a card statement.
+CARD_CHARGES_CATEGORY = "card_interest_fees"
 NOT_SPENDING_CATEGORIES = (CARD_PAYMENT_CATEGORY,)
 
 

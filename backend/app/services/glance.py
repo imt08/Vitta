@@ -14,7 +14,7 @@ from typing import Literal, TypeVar
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.presentation import category_label
+from app.agent.presentation import category_label, category_title
 from app.domain.clock import today_ist
 from app.domain.money import format_inr, format_inr_whole
 from app.tools.budget import budget_report
@@ -328,7 +328,8 @@ async def _insight(
         return (
             Insight(
                 kind=spike.kind,
-                title=f"{label.capitalize()} is up {round(spike.pct_change)}% on the month before",
+                title=f"{category_title(spike.category)} is up {round(spike.pct_change)}% "
+                "on the month before",
                 detail=f"{_rupees(spike.previous_amount_paise)} → "
                 f"{_rupees(spike.current_amount_paise)}.",
             ),
