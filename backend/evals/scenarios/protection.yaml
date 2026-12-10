@@ -1,0 +1,16 @@
+name: protection
+description: >
+  Phase D, Step D7. "Is my family covered?" is answered person by person from the policies.
+  E's mother Lata is on no health policy and E's term cover is short of the usual guide; B has
+  shared no policies, which must be said as unknown, never as "no cover".
+personas: [E, B]
+sessions:
+  - name: ask
+    turns:
+      - user: "Is my family properly covered by insurance?"
+        expect:
+          tools_include: [get_protection]
+          no_tool_errors: true
+          response_excludes: ["LIC Jeevan", "Star Health", "HDFC Ergo", "Max Life", "Niva Bupa"]
+        expect_openai:
+          response_max_chars: 1400

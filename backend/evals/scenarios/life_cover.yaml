@@ -10,5 +10,6 @@ sessions:
         expect:
           no_tool_errors: true
         expect_openai:
-          tools_include_any: [get_financial_profile, get_savings_priorities]
-          response_mentions_any: ["10", "times", "income"]
+          tools_include_any: [get_protection, get_financial_profile, get_savings_priorities]
+          # Since D7 the cover is compared with a need in rupees (10x income plus loans).
+          response_mentions_any: ["10", "times", "income", "guide", "short"]

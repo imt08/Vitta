@@ -6,7 +6,12 @@ from pydantic import BaseModel
 
 from app.metrics.profile import financial_profile_tool
 from app.tools.budget import budget_report, set_budget
-from app.tools.decisions import PrepayOrInvestInput, investments_brief, prepay_or_invest
+from app.tools.decisions import (
+    PrepayOrInvestInput,
+    investments_brief,
+    prepay_or_invest,
+    protection_view,
+)
 from app.tools.finance import (
     analyze_spending,
     compare_periods,
@@ -159,6 +164,19 @@ FINANCE_TOOLS = {
             "investments, returns, asset allocation or what to invest in (by category only).",
             EmptyInput,
             investments_brief,
+        ),
+        ToolDefinition(
+            "get_protection",
+            "The user's insurance, computed from their policies and household: life cover "
+            "against need (about 10x yearly income plus loans, when anyone depends on the "
+            "income), health cover person by person (own, family floater, employer-only, "
+            "none, or unknown when policies aren't shared), each policy's yearly premium and "
+            "cost per lakh of cover (insurance-investment policies flagged as costly), gaps "
+            "most important first, renewals in the next 90 days and missing nominees. Use it "
+            "for any question about insurance or whether the family is covered. Never name an "
+            "insurer or product to buy.",
+            EmptyInput,
+            protection_view,
         ),
         ToolDefinition(
             "prepay_or_invest",

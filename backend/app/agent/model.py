@@ -238,6 +238,8 @@ class OpenAIAgentModel:
             "- Where should savings or extra money go, should I invest, pay off my card or build "
             "an emergency fund, what should I do next with my money: get_savings_priorities.\n"
             "- Investments (what I hold, returns, asset mix, SIPs): get_investments.\n"
+            "- Insurance (is my cover enough, is my family covered, health or life insurance, "
+            "premiums, renewals, nominees): get_protection.\n"
             "- Prepay a loan or invest / raise the SIP: prepay_or_invest, with the amount and "
             "the loan if the user names them.\n"
             "- The overall picture, net worth, insurance cover, debt across loans and cards, "
@@ -717,6 +719,10 @@ class LocalAgentModel:
             return ModelResult(
                 ToolPlan(calls=[PlannedToolCall(name="prepay_or_invest", arguments=arguments)])
             )
+        if intent != IntentKind.COLD_START and any(
+            t in lowered for t in ("insurance", "insured", "health cover", "life cover", "policy")
+        ):
+            return ModelResult(ToolPlan(calls=[PlannedToolCall(name="get_protection")]))
         if intent != IntentKind.COLD_START and any(
             t in lowered for t in ("my investments", "my portfolio", "asset mix", "my holdings")
         ):

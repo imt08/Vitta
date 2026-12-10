@@ -20,6 +20,7 @@ from app.db.models import Loan
 from app.domain.clock import today_ist
 from app.domain.loans import outstanding
 from app.metrics.coverage import coverage
+from app.services.protection import Protection, build_protection
 from app.services.wealth import build_wealth
 from app.tools.priorities import savings_priorities
 from app.tools.savings import monthly_target
@@ -370,3 +371,14 @@ async def investments_brief(
         if wealth.investments_status != "present"
         else None,
     )
+
+
+# ---- protection, for the chat
+
+
+async def protection_view(
+    user_id: uuid.UUID, _input: EmptyInput, session: AsyncSession, *, as_of: date | None = None
+) -> Protection:
+    """Life cover against need, health cover per person, each policy's cost per lakh of
+    cover, gaps (most important first), renewals and nominees. Unknown stays unknown."""
+    return await build_protection(user_id, session, as_of=as_of or today_ist())
