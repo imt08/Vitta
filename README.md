@@ -2,7 +2,7 @@
 
 AI for personal finance.
 
-Vitta (वित्त, "finance, wealth") sees a person's whole financial picture (income, spending, bills,
+Vitta sees a person's whole financial picture (income, spending, bills,
 savings, goals, investments and insurance) and helps them manage it. Code computes the numbers;
 the model reasons, explains and advises.
 
