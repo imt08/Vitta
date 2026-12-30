@@ -7,7 +7,7 @@ Next.js App Router UI for the local finance companion.
 Start the backend on port 8000, then:
 
 ```powershell
-cd D:\learning\finance_ai\frontend
+cd frontend
 npm install
 npm run dev
 ```
